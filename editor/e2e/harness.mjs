@@ -50,7 +50,7 @@ export function bodyOf(bundle, path) {
 }
 
 /** Starts the built app on `bundle`. E2E_PACKAGED runs the packaged app instead (see smoke.mjs). */
-export async function launch(bundle, { rendered = false, mods = {}, args = [], settings, env = {} } = {}) {
+export async function launch(bundle, { rendered = false, mods = {}, args = [], settings, env = {}, motion = false } = {}) {
   const packaged = process.env.E2E_PACKAGED;
   // A fresh profile, so nothing a window remembers (the look, the rendering) leaks between suites.
   const profile = mkdtempSync(join(tmpdir(), "tessela-profile-"));
@@ -65,6 +65,8 @@ export async function launch(bundle, { rendered = false, mods = {}, args = [], s
       : { args: [root, "--no-sandbox", `--user-data-dir=${profile}`, `--bundle=${bundle}`, ...args], env: { ...process.env, TESSELA_CONFIG: profile, ...env } },
   );
   const win = await app.firstWindow();
+  // Transitions run only in the tests that ask for them (`motion`); the rest see every change at once.
+  if (!motion) await win.emulateMedia({ reducedMotion: "reduce" });
   await win.waitForSelector(".cm-content");
   if (!rendered) {
     // The window starts with Markdown rendered; most tests are about the Markdown as typed.

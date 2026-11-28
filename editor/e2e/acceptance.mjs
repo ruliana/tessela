@@ -20,6 +20,7 @@ import "./acceptance/properties.mjs";
 import "./acceptance/strip.mjs";
 import "./acceptance/tiles.mjs";
 import "./acceptance/palette.mjs";
+import "./acceptance/motion.mjs";
 import "./acceptance/dates.mjs";
 import "./acceptance/home.mjs";
 import "./acceptance/links.mjs";
