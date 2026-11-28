@@ -481,6 +481,18 @@ h2 { margin: 14px 0 6px; font-size: 11px; font-weight: 500; letter-spacing: 0.09
 .dialog-actions button:disabled { opacity: 0.45; cursor: default; }
 .dialog-actions .primary.danger { background: var(--warn); }
 
+/* The right column's panels: tabs choose the one that is shown, a pin keeps a panel open beside it. */
+.right-tabs { position: sticky; top: -16px; z-index: 3; display: flex; gap: 2px; margin: -16px -14px 14px; padding: 8px 10px 0; background: var(--panel); border-bottom: 1px solid var(--border); }
+.right-tab-wrap { display: flex; align-items: baseline; margin-bottom: -1px; border-bottom: 2px solid transparent; }
+.right-tab-wrap:has(.right-tab[aria-selected="true"]) { border-bottom-color: var(--accent); }
+.right-tab { background: none; border: 0; padding: 4px 4px 6px 8px; color: var(--muted); font: 600 12px/1 var(--sans); cursor: pointer; }
+.right-tab[aria-selected="true"], .right-tab:hover { color: var(--text); }
+.right-pin { background: none; border: 0; padding: 4px 6px 6px 0; color: var(--muted); font: 500 10px/1 var(--sans); letter-spacing: 0.04em; text-transform: uppercase; opacity: 0.45; cursor: pointer; }
+.right-tab-wrap:hover .right-pin, .right-pin:focus-visible, .right-pin[aria-pressed="true"] { opacity: 1; }
+.right-pin[aria-pressed="true"] { color: var(--accent); }
+.right-panel[hidden] { display: none; }
+.right-panel:not([hidden]) ~ .right-panel:not([hidden]) { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); }
+
 /* The slot at the top of the right column that mods draw in; the peek is its first user. */
 .side-top:empty { display: none; }
 .side-top { margin-bottom: 16px; }

@@ -8,9 +8,10 @@ import * as language from "@codemirror/language";
 import * as state from "@codemirror/state";
 import { type Extension, Prec } from "@codemirror/state";
 import * as view from "@codemirror/view";
-import { type EditorView, keymap } from "@codemirror/view";
+import { type EditorView, type KeyBinding, keymap } from "@codemirror/view";
 
 import { makeSelection } from "../shared/blockSelection";
+import type { KeyContext, Shortcut } from "../shared/keys";
 import type { PageModel, PageNode } from "../shared/pageModel";
 
 import type { ModsInfo } from "../shared/api";
@@ -19,6 +20,8 @@ import { type BacklinkContent, type CommandArg, type FenceArg, type ModCommand, 
 import type { Card } from "./card";
 import { type Dialog, type DialogOptions, openDialog } from "./dialog";
 import { drawer } from "./drawer";
+import { keyContext, liveShortcuts } from "./keyHelp";
+import { rightPanels } from "./rightPanels";
 import { el } from "./dom";
 import { fenceExtension, refreshFences } from "./fences";
 import { pageModel } from "./pageModelField";
@@ -67,6 +70,8 @@ export interface ModHost {
   insert(text: string, options?: { block?: boolean }): boolean;
   /** Shows a mod's view in the middle of the window. */
   showView(id: string, arg?: string): Promise<void>;
+  /** The keys that work wherever the keyboard is (the palette, the panels, focus mode), as the window lists them: the key's parts, and what it does. */
+  everywhere(): { keys: string[]; label: string }[];
 }
 
 export const host: ModHost = {
@@ -81,6 +86,7 @@ export const host: ModHost = {
   reveal: () => {},
   insert: () => false,
   showView: async () => {},
+  everywhere: () => [],
 };
 
 /** A page open for editing, as a mod gets it: put `root` somewhere, `load` it, `destroy` it when done. */
@@ -190,10 +196,27 @@ export interface ModContext {
    * if it was folded away. `mount("sidebar")` gives
    * the element in the sidebar, under the places and above the recent pages (empty, it is not drawn;
    * its `reveal` does nothing).
+   * `panel({ id, title })` is a panel of the right column of its own, with a tab (the column has tabs once
+   * it has two panels, and the person can pin a panel to keep it open beside the tab): fill its `root`;
+   * `reveal()` shows it, opening the column if it was folded away.
    */
   slots: {
     add(slot: "page-menu", item: PageMenuItem): void;
     mount(slot: "side-top" | "side-bottom" | "sidebar"): { root: HTMLElement; reveal(): void };
+    panel(options: { id: string; title: string }): { root: HTMLElement; reveal(): void };
+  };
+  /**
+   * What the keyboard can do, read from the editor's live keymaps (a binding says what it does in its `help`:
+   * `{ editing, selecting, find }`, each a label or `{ label, shift?, group? }`). The which-key mod is the example.
+   * - `context(state)`: where the keyboard is in the editor of `state`: `"editing"`, `"selecting"` (blocks are
+   *   selected as blocks) or `"find"` (a field of the find box), or null while it is not in that editor.
+   * - `shortcuts(state, context)`: the keys with a `help` for the context, in the keymaps of `state`, once per key.
+   * - `everywhere()`: the keys that work wherever the keyboard is, with what they do.
+   */
+  keys: {
+    context(state: state.EditorState): KeyContext | null;
+    shortcuts(state: state.EditorState, context: KeyContext): Shortcut[];
+    everywhere(): { keys: string[]; label: string }[];
   };
   /** Groups in the right-hand backlinks of the open page: `first` puts one above the mentions, and `taken` (handles) keeps those mentions from being listed twice. */
   backlinks: { add(group: (page: { path: string }) => BacklinkContent | null | undefined | Promise<BacklinkContent | null | undefined>): void };
@@ -278,7 +301,15 @@ function contextFor(mod: string): ModContext {
         slot === "sidebar"
           ? { root: sidebarSlot, reveal: () => {} }
           : { root: slot === "side-bottom" ? sideBottom : sideTop, reveal: () => host.reveal() },
+      panel: ({ id, title }) => ({
+        root: rightPanels.add(id, title).root,
+        reveal: () => {
+          rightPanels.show(id);
+          host.reveal();
+        },
+      }),
     },
+    keys: { context: keyContext, shortcuts: liveShortcuts, everywhere: () => host.everywhere() },
     backlinks: { add: (group) => registry.addBacklinkGroup(mod, group) },
     override: { add: (id, replacement) => registry.addOverride(mod, id, replacement) },
     pages: {
@@ -316,12 +347,14 @@ export async function loadMods(): Promise<void> {
 
 /** The extensions every editor gets from mods: the keys of their commands, then what they added. */
 export function modExtensions(path: string): Extension[] {
-  const keys = registry.keyed().map((c) => ({
+  // The label of a command is what the which-key panel says of its key.
+  const keys: KeyBinding[] = registry.keyed().map((c) => ({
     key: c.keys as string,
     run: (v: EditorView) => {
       registry.run(c, { view: v });
       return true;
     },
+    help: { editing: { label: c.label, group: "Mods" } },
   }));
   const own = registry.hasFences() ? [fenceExtension(path, (info) => registry.fenceRenderer(info))] : [];
   return [Prec.high(keymap.of(keys)), ...own, ...registry.editorExtensions().map((e) => (typeof e === "function" ? e({ path }) : e))];
