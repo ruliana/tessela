@@ -31,6 +31,7 @@ import { summary, visibleProblems } from "../shared/problems";
 import { excerpt, searchable, textHits } from "../shared/search";
 import { createCard, type Card } from "./card";
 import { el } from "./dom";
+import { fadeSwap } from "./fade";
 import { renderInlineText } from "./inline";
 import { logo } from "./logo";
 import { openModsPanel } from "./modsPanel";
@@ -69,8 +70,14 @@ function togglePreview(): void {
   } catch {
     // The choice just is not remembered.
   }
-  for (const c of cards) c.setLivePreview(livePreview);
   previewButton?.setAttribute("aria-pressed", String(livePreview));
+  // The pages fade out, change look, and fade back in, so the text does not snap.
+  const change = (): void => {
+    for (const c of cards) c.setLivePreview(livePreview);
+  };
+  const pane = shellEl?.querySelector<HTMLElement>(".pane");
+  if (pane) fadeSwap(pane, change);
+  else change();
 }
 
 const THEME_KEY = "tessela.theme";
