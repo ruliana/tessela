@@ -140,3 +140,53 @@ suite("Zoom with the page rendered", null, (test) => {
     assert.equal(await s.win.$$eval(".cm-props", (e) => e.length), 1);
   });
 }, { rendered: true });
+
+// The marker of a fold: always there (calm, but not hidden until the mouse is over), and the same
+// place whether the block is open or folded: only the way it points changes.
+const page = "# Plans\n\nIntro.\n\n- Alpha\n  - under alpha\n- Beta";
+
+/** Where the marker of the line that starts with `text` is, from the top left of its line, and how visible it is at rest. */
+async function marker(s, text) {
+  await s.win.mouse.move(2, 2);
+  await s.win.waitForTimeout(300); // a fade from the hover finishes
+  return s.win.evaluate((t) => {
+    const line = [...document.querySelectorAll(".cm-line")].find((l) => l.textContent.replace(/^[\s#•*-]+/, "").startsWith(t));
+    const mark = line.querySelector(".cm-foldmark");
+    const ink = (mark.querySelector("path") ?? mark).getBoundingClientRect();
+    const box = line.getBoundingClientRect();
+    const words = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+    let first = words.nextNode();
+    while (first && !first.data.trim()) first = words.nextNode();
+    const text = document.createRange();
+    text.selectNodeContents(first);
+    return {
+      x: ink.left + ink.width / 2 - box.left,
+      y: ink.top + ink.height / 2 - box.top,
+      opacity: Number(getComputedStyle(mark).opacity),
+      before: mark.getBoundingClientRect().right <= text.getBoundingClientRect().left,
+      folded: mark.classList.contains("folded"),
+    };
+  }, text);
+}
+
+const near = (a, b, what) => assert.ok(Math.abs(a - b) < 0.5, `${what}: ${a} and ${b} are not the same place`);
+
+for (const [rendered, name] of [[false, "as Markdown"], [true, "rendered"]]) {
+  suite(`Fold marker ${name}`, null, (test) => {
+    test("it shows without the mouse, and stays where it is when the block folds and opens", async (s) => {
+      await s.openWith("fold-mark", page);
+      for (const [text, at] of [["Plans", 0], ["Alpha", 4]]) {
+        const open = await marker(s, text);
+        assert.ok(open.opacity >= 0.4, `the marker of "${text}" is visible at rest (${open.opacity})`);
+        assert.ok(open.before, `the marker of "${text}" is left of the text`);
+        await goTo(s, at, 7);
+        await s.key("Control+ArrowUp");
+        const shut = await marker(s, text);
+        assert.ok(shut.folded && shut.opacity >= open.opacity, `the marker of "${text}" is as visible folded as open`);
+        near(shut.x, open.x, `"${text}" across`);
+        near(shut.y, open.y, `"${text}" down`);
+        await s.key("Control+ArrowDown");
+      }
+    });
+  }, { rendered });
+}
