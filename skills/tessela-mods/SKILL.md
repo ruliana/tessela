@@ -11,7 +11,7 @@ This text is also the `AGENTS.md` in the config folder. For working in a notes f
 
 ## Where a mod lives
 
-The config folder is `$TESSELA_CONFIG` when set, else the app's data folder (`~/.config/Tessela` on Linux, `~/Library/Application Support/Tessela` on macOS, `%APPDATA%\Tessela` on Windows). It is **not** a notes folder: notes are synced with git and must never carry code that runs, so mods live here.
+The config folder is `$TESSELA_CONFIG` when set, else `$XDG_CONFIG_HOME/tessela` or `~/.config/tessela` (Linux and macOS), `%APPDATA%\tessela` (Windows). It is **not** a notes folder: notes are synced with git and must never carry code that runs, so mods live here.
 
 ```
 <config folder>/
@@ -23,7 +23,7 @@ The config folder is `$TESSELA_CONFIG` when set, else the app's data folder (`~/
 - `main.js` is a plain ES module (no build step, no TypeScript, no bare imports) with a default export that gets `ctx`: `export default function (ctx) { ... }`. It may be `async`: the window waits for it before the first page opens.
 - A mod with the id of one that comes with the app **replaces** it (put your own `outline/` to change the outline). The ones that come with the app are `agenda`, `attach`, `changes`, `favorites`, `fold`, `folders`, `gfm-extras`, `live-lists`, `new-page`, `outline`, `pages`, `peek`, `properties`, `related`, `search`, `surface` and `unlinked`; their source is `editor/src/mods/<id>/` in the Tessela repo and is the best place to look for how something is done.
 - Mods are loaded once, before the first page opens. After editing one, restart the editor.
-- **The Mods panel** ("Show the mods" in the palette) lists every mod with where it comes from (`app` or `yours`), whether it loaded, failed or is off, and the errors it reported, and has a switch for each. A switch is kept in the config folder's `settings.json` as `{"mods": {"off": ["id", ...]}}` (an agent can edit that file too: it is the person's, so keep every other key) and takes effect when the window loads again, which "Apply and reload" does.
+- **The Mods panel** ("Show the mods" in the palette) lists every mod with where it comes from (`app` or `yours`), whether it loaded, failed or is off, and the errors it reported, and has a switch for each. A switch is kept in the config folder's `settings.json` as `{"mods": {"off": ["id", ...]}}` (an agent can edit that file too: it is the person's and it is JSON with comments, so keep every other key and every comment) and takes effect when the window loads again, which "Apply and reload" does.
 - Start the editor with `--no-mods` to run without any (when a mod breaks the window). `--bundle DIR` picks the notes folder; `TESSELA_CONFIG=/some/folder` picks the config folder, which is how you try a mod without touching the real one.
 
 ## The rules

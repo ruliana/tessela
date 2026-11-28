@@ -12,7 +12,8 @@ import { askJev, checkJev, jevIn } from "./jev";
 import { fetchTitle } from "./title";
 import { addPageVia, cliInput, cliVia, findTessela, lintArgv, pagesArgv, queryArgv, readPageVia, runJson, savePageVia, vocabArgv, watchVia } from "./tessela";
 import { createUpdates, type Updates } from "./updates";
-import { agentsText, cliArgv, configFolder, installAgents, isModId, listMods, resolveModFile, setModOff } from "./mods";
+import { agentsText, cliArgv, installAgents, isModId, listMods, resolveModFile, setModOff } from "./mods";
+import { configFolder, installSettings } from "./settings";
 
 // Name the app Tessela (the switcher, the menu bar and the Dock would otherwise say "Electron").
 // userData is pinned first: the name feeds its default, and the saved bundle lives there.
@@ -108,7 +109,7 @@ function startUpdates(): void {
 }
 
 function config(): string {
-  return configFolder(app.getPath("userData"), process.env.TESSELA_CONFIG);
+  return configFolder(process.env, process.platform, app.getPath("home"));
 }
 
 function needBundle(): string {
@@ -261,6 +262,7 @@ function serveImages(): void {
 void app.whenReady().then(() => {
   serveImages();
   serveMods();
+  installSettings(config());
   try {
     installAgents(config(), agentsText(readFileSync(path.join(__dirname, "mods-guide.md"), "utf8")));
   } catch {

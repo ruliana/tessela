@@ -1,6 +1,7 @@
 // Typewriter scrolling: while you type or move the cursor with the keys, the window scrolls so that
-// the line you are on stays at the golden ratio from the bottom (shared/typewriter.ts). On by default; the
-// config folder's settings.json can turn it off (`{"editor": {"typewriter": false}}`).
+// the line you are on stays at one place, the golden ratio from the bottom by default (shared/typewriter.ts). On by
+// default; the config folder's settings.json can turn it off or move the line (`{"editor": {"typewriter": false,
+// "typewriterLine": 0.5}}`).
 
 import type { EditorState, Extension, Transaction } from "@codemirror/state";
 import { EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
@@ -35,37 +36,41 @@ function scroller(view: EditorView): HTMLElement {
 }
 
 /** How far the window should scroll for the selected blocks of `view`, from line blocks: the start of a tall selection may be outside the drawn lines. */
-function selectionScroll(view: EditorView, area: HTMLElement): number {
+function selectionScroll(view: EditorView, area: HTMLElement, line: number): number {
   const { from, to } = view.state.selection.main;
   const top = view.documentTop + view.lineBlockAt(from).top;
   const bottom = view.documentTop + view.lineBlockAt(to).bottom;
-  return selectionDelta(top, bottom, area.getBoundingClientRect().top, area.clientHeight);
+  return selectionDelta(top, bottom, area.getBoundingClientRect().top, area.clientHeight, line);
 }
 
-export function typewriter(enabled: () => boolean): Extension {
+/** `line` is the fraction of the window's height, from its top, where the line is kept; null while typewriter scrolling is off (asked at every change). */
+export function typewriter(line: () => number | null): Extension {
   return [
     // Select mode: CodeMirror scrolls the selection's head (the end of it, going down) into view after the
     // writes of a measure, which would undo ours, so the selection is placed here, in place of that scroll.
     EditorView.scrollHandler.of((view, range) => {
-      if (!enabled() || !isSelecting(view.state) || range.head !== view.state.selection.main.head) return false;
+      const at = line();
+      if (at === null || !isSelecting(view.state) || range.head !== view.state.selection.main.head) return false;
       const area = scroller(view);
-      area.scrollTop += selectionScroll(view, area);
+      area.scrollTop += selectionScroll(view, area, at);
       return true;
     }),
     ViewPlugin.fromClass(
       class {
         update(update: ViewUpdate) {
-          if (!enabled() || !update.view.hasFocus || !update.transactions.some(wantsTypewriter)) return;
+          if (line() === null || !update.view.hasFocus || !update.transactions.some(wantsTypewriter)) return;
           const along = alongLine(update.startState, update.state);
           update.view.requestMeasure({
             key: this,
             read: (view) => {
+              const at = line();
+              if (at === null) return null;
               const area = scroller(view);
               // Heights of lines not drawn yet are estimates, so a selection is placed again once they are measured.
-              if (isSelecting(view.state)) return { area, delta: selectionScroll(view, area) };
+              if (isSelecting(view.state)) return { area, delta: selectionScroll(view, area, at) };
               const box = view.coordsAtPos(view.state.selection.main.head);
               if (!box) return null;
-              return { area, delta: typewriterDelta(box.top, area.getBoundingClientRect().top, area.clientHeight) };
+              return { area, delta: typewriterDelta(box.top, area.getBoundingClientRect().top, area.clientHeight, at) };
             },
             write: (found) => {
               if (!found || found.delta === 0) return;

@@ -32,6 +32,7 @@ import { excerpt, searchable, textHits } from "../shared/search";
 import { createCard, type Card } from "./card";
 import { el } from "./dom";
 import { renderInlineText } from "./inline";
+import { TYPEWRITER_FRACTION } from "../shared/typewriter";
 import { logo } from "./logo";
 import { openModsPanel } from "./modsPanel";
 import { foldable } from "./drawer";
@@ -876,7 +877,7 @@ function cardDeps() {
     },
     onOpened: (path: string) => registry.emit("page-opened", { path }),
     onLeaveFocus: leaveFocusMode,
-    typewriter: () => modsInfo?.editor.typewriter !== false,
+    typewriter: () => (modsInfo?.editor.typewriter === false ? null : (modsInfo?.editor.typewriterLine ?? TYPEWRITER_FRACTION)),
     sentenceFocus: () => focusMode && focusUnit === "sentence",
     onSelectMode: (path: string, on: boolean) => registry.emit(on ? "select-mode-entered" : "select-mode-left", { path }),
     onTitleEdited: (path: string, from: string, to: string) => registry.emit("title-edited", { path, from, to }),

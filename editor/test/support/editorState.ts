@@ -27,6 +27,7 @@ import { outsideSentence, sentenceMarks } from "../../src/renderer/sentenceFocus
 import { focusEffect, isEditing, isRendered, revealChanged, revealPolicy } from "../../src/renderer/reveal";
 import { coversRange, hiddenLines, selectedBlocks } from "../../src/renderer/selectMode";
 import { typewriter } from "../../src/renderer/typewriter";
+import { TYPEWRITER_FRACTION } from "../../src/shared/typewriter";
 import { previewOptions } from "./reveal";
 
 export interface Viewport {
@@ -110,7 +111,7 @@ export function typingEditor(doc: string): { state: EditorState; providers: Prov
     queryableMarks(marks),
     focusMarks(),
     sentenceMarks(() => true),
-    typewriter(() => true),
+    typewriter(() => TYPEWRITER_FRACTION),
     livePreview(previewOptions),
     blockKeymap,
     formatting,

@@ -8,10 +8,8 @@
 // key itself needs only that, and the call then carries no authorization. With neither, every Jev feature
 // is off. At startup `checkJev` says whether the service answers.
 
-import { readFileSync } from "node:fs";
-import path from "node:path";
-
 import { type JevResult, cleanAnswers, isJevRequest } from "../shared/jev";
+import { settingsSection } from "./settings";
 
 export const DEFAULT_BASE_URL = "https://api.typesafe.ai";
 export const DEFAULT_MODEL = "jev-latest";
@@ -27,13 +25,7 @@ export interface JevConfig {
 
 /** The Jev settings of the config folder: null with neither a key nor an address, or when settings.json is missing or unreadable. */
 export function jevIn(folder: string): JevConfig | null {
-  let saved: { key?: unknown; baseUrl?: unknown; model?: unknown } = {};
-  try {
-    const jev = (JSON.parse(readFileSync(path.join(folder, "settings.json"), "utf8")) as { jev?: unknown }).jev;
-    if (typeof jev === "object" && jev !== null) saved = jev;
-  } catch {
-    return null;
-  }
+  const saved = settingsSection(folder, "jev");
   const key = typeof saved.key === "string" ? saved.key.trim() : "";
   const base = typeof saved.baseUrl === "string" ? saved.baseUrl.trim().replace(/\/+$/, "") : "";
   const address = /^https?:\/\//i.test(base) ? base : "";

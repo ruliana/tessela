@@ -192,17 +192,22 @@ again (`xvfb-run -a npm run screenshots` on a server).
 ![A page drawn with mods: a callout, a footnote, a formula and a live list](docs/screenshots/mods.png)
 
 The editor can be extended with mods: a folder `mods/NAME/` with a `main.js` in the config folder
-(`$TESSELA_CONFIG`, else the app's data folder, `~/.config/Tessela` on Linux). Mods are trusted
-code (your own or audited) and load before the first page opens.
+(`~/.config/tessela` on Linux and macOS, `$XDG_CONFIG_HOME/tessela` when that is set, `%APPDATA%\tessela` on
+Windows, or `$TESSELA_CONFIG` to point it elsewhere). Mods are trusted code (your own or audited) and load
+before the first page opens.
 
 - `--no-mods` starts without them, and a mod that throws is skipped and listed in the Mods panel.
-- The Mods panel ("Show the mods" in the palette, Ctrl+K) can also switch each mod off or on; that is
-  kept in the config folder's `settings.json`.
+- The config folder's `settings.json` is written at the first start, with every option commented out at its
+  default and a comment above each saying what it does and what else is useful (the way Doom Emacs does it).
+  It is JSON with comments: delete the leading `//` of a line to change an option. It is yours: Tessela never
+  rewrites it, except that the Mods panel ("Show the mods" in the palette, Ctrl+K) keeps the list of mods it
+  switches off there, with your comments left alone. Delete the file to get a fresh copy.
 - The same file sets the sidebar's Recent list: `{"recent": {"shown": 6, "dates": false}}` is how many
   pages it shows (1 to 30, default 6) and whether journal days are among them (default: left out, the
   calendar has them). A new setting takes effect when the window loads again.
-- `{"editor": {"typewriter": false}}` turns off typewriter scrolling (the line you write on stays at the golden
-  ratio from the bottom of the window; on by default).
+- `{"editor": {"typewriter": false}}` turns off typewriter scrolling (the line you write on stays in one place in the
+  window; on by default), and `{"editor": {"typewriterLine": 0.5}}` moves that line: the fraction of the window's
+  height from its top, 0.1 to 0.9, the golden ratio (0.618) by default, 0.5 is the middle.
 - `{"jev": {"key": "..."}}` (or a `baseUrl`, see below) turns on the features that use [Jev](https://docs.typesafe.ai) (TypeSafe AI's decision
   model), today the surface mod: at a pause in your typing, the one note that bears on the paragraph appears in
   the margin, only when it is worth the interruption (Esc dismisses it, Ctrl/Cmd+Alt+Enter peeks at it,

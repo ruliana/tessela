@@ -41,6 +41,7 @@ import { focusMarks, livePreview } from "./livePreview";
 import { isDrawn, revealPolicy } from "./reveal";
 import { sentenceMarks } from "./sentenceFocus";
 import { slashSource } from "./slash";
+import { TYPEWRITER_FRACTION } from "../shared/typewriter";
 import { typewriter } from "./typewriter";
 import { stickyHeadings } from "./headingPath";
 import { pageLanguage, pageModel } from "./pageModelField";
@@ -79,8 +80,8 @@ export interface EditorOptions {
   onSelectMode?: (on: boolean) => void;
   /** Whether focus mode dims all but the current sentence (asked at every change; `refresh()` asks again). Off when absent. */
   sentenceFocus?: () => boolean;
-  /** Whether typewriter scrolling is on (asked at every keystroke); on when absent. */
-  typewriter?: () => boolean;
+  /** Where typewriter scrolling keeps the line, as a fraction of the window's height from its top, or null when it is off (asked at every keystroke); the golden ratio when absent. */
+  typewriter?: () => number | null;
 }
 
 export interface EditorHandle {
@@ -299,7 +300,7 @@ export function createEditor(parent: HTMLElement, opts: EditorOptions): EditorHa
         queryableMarks({ pageDir: opts.pageDir, written: opts.written }),
         focusMarks(),
         sentenceMarks(opts.sentenceFocus ?? (() => false)),
-        typewriter(opts.typewriter ?? (() => true)),
+        typewriter(opts.typewriter ?? (() => TYPEWRITER_FRACTION)),
         preview.of(previewOn ? previewExtension() : []),
         blockKeymap,
         opts.onLeaveFocus ? leaveFocus.of(opts.onLeaveFocus) : [],
