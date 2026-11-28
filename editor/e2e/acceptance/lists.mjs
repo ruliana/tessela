@@ -1,5 +1,5 @@
 // Lists in a window: a wrapped line hangs under the first letter after its marker, and a bullet that
-// holds a picture is a figure (no bullet, the picture a block of its own, the text around it a caption).
+// holds a picture is a figure (no bullet, the picture a block of its own, its alt text under it as its legend).
 // The decorations are checked in test/listLayout.test.ts; this measures the result.
 
 import assert from "node:assert/strict";
@@ -19,7 +19,7 @@ const page = [
   "",
   "- ![](/assets/pic.png) Sticky mixing against the underlying text",
   "- Another bullet",
-  "- A caption before the picture ![](/assets/pic.png)",
+  "- A bullet before the picture ![the brackets text](/assets/pic.png)",
   "",
   "end",
 ].join("\n");
@@ -67,12 +67,11 @@ suite(
       assert.ok(Math.abs(bullet - a) < 3, `the bullet at ${bullet}, the text above at ${a}`);
     });
 
-    test("a bullet with a picture has no bullet, no line above the picture, and its text under it as a caption", async (s) => {
+    test("a bullet with a picture has no bullet, no line above the picture, and no legend when its brackets are empty", async (s) => {
       const info = await s.win.evaluate(() => {
         const find = (text) => [...document.querySelectorAll(".cm-line")].find((l) => l.textContent.includes(text));
         const line = find("Sticky mixing");
-        const img = line.querySelector("img.cm-lp-figure");
-        const cap = line.querySelector(".cm-lp-caption");
+        const img = line.querySelector(".cm-lp-figure img");
         const i = img?.getBoundingClientRect();
         // Where the first letter of the text of the next bullet is.
         const walker = document.createTreeWalker(find("Another bullet"), NodeFilter.SHOW_TEXT);
@@ -85,7 +84,7 @@ suite(
           bullets: line.querySelectorAll(".cm-lp-bullet").length,
           img: !!img,
           above: i ? i.top - line.getBoundingClientRect().top : null,
-          captionBelow: img && cap ? cap.getBoundingClientRect().top - i.bottom : null,
+          legend: line.querySelector(".cm-lp-legend")?.textContent ?? null,
           imgLeft: i?.left,
           siblingTextLeft: range.getBoundingClientRect().left,
         };
@@ -93,22 +92,23 @@ suite(
       assert.equal(info.bullets, 0, "no bullet");
       assert.ok(info.img, "the picture is drawn as a figure");
       assert.ok(info.above < 8, `the picture is ${info.above}px under the top of its line`);
-      assert.ok(info.captionBelow >= -1 && info.captionBelow < 12, `the caption is just under the picture (${info.captionBelow})`);
+      assert.equal(info.legend, null, "the text beside the picture is not its legend");
       assert.ok(Math.abs(info.imgLeft - info.siblingTextLeft) < 2, `the picture starts where the text of the bullets does (${info.imgLeft}, ${info.siblingTextLeft})`);
     });
 
-    test("with the text before the picture, it is the picture's alt and its caption", async (s) => {
+    test("the alt text in the brackets is the legend, just under the picture", async (s) => {
       const info = await s.win.evaluate(() => {
-        const line = [...document.querySelectorAll(".cm-line")].find((l) => l.textContent.includes("A caption before"));
-        const img = line.querySelector("img.cm-lp-figure");
-        return { alt: img?.alt, bullets: line.querySelectorAll(".cm-lp-bullet").length, caption: line.querySelector(".cm-lp-caption")?.textContent };
+        const line = [...document.querySelectorAll(".cm-line")].find((l) => l.textContent.includes("A bullet before"));
+        const img = line.querySelector(".cm-lp-figure img");
+        const legend = line.querySelector(".cm-lp-legend");
+        return { alt: img?.alt, bullets: line.querySelectorAll(".cm-lp-bullet").length, legend: legend?.textContent, below: legend.getBoundingClientRect().top - img.getBoundingClientRect().bottom };
       });
-      assert.deepEqual(info, { alt: "A caption before the picture", bullets: 0, caption: "A caption before the picture" });
+      assert.deepEqual({ ...info, below: info.below >= -1 && info.below < 12 }, { alt: "the brackets text", bullets: 0, legend: "the brackets text", below: true });
     });
 
     test("a click on the picture opens its Markdown, and the figure is a bullet-less line still", async (s) => {
-      await s.win.click("img.cm-lp-figure >> nth=0");
-      await s.win.waitForFunction(() => [...document.querySelectorAll(".cm-line")].some((l) => l.textContent.includes("![](/assets/pic.png)") && !l.querySelector("img.cm-lp-figure")));
+      await s.win.click(".cm-lp-figure img >> nth=0");
+      await s.win.waitForFunction(() => [...document.querySelectorAll(".cm-line")].some((l) => l.textContent.includes("![](/assets/pic.png)") && !l.querySelector(".cm-lp-figure img")));
       const text = await s.doc();
       assert.ok(text.includes("- ![](/assets/pic.png) Sticky mixing against the underlying text") || text.includes("![](/assets/pic.png) Sticky mixing"), text);
       // Typing in it goes where the cursor is, and the page keeps its Markdown.
