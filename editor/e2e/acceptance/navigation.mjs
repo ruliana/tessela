@@ -198,3 +198,21 @@ suite(
     });
   },
 );
+
+suite("Opening a page", () => ({ "alpha.md": `${front()}The alpha page.\n` }), (test) => {
+  test("a page is not on screen until its editor has the keyboard", async (s) => {
+    // The moment the card's title comes up, where is the focus? A title shown before the page is read
+    // meant the editor took the focus later, from a search typed in the meantime (the text went into the page).
+    await s.win.evaluate(() => {
+      window.__titles = [];
+      new MutationObserver(() => {
+        const title = document.querySelector(".stack .card-title")?.textContent;
+        if (title && !window.__titles.some((t) => t.title === title)) {
+          window.__titles.push({ title, inEditor: !!document.activeElement?.closest(".cm-editor") });
+        }
+      }).observe(document.querySelector(".stack"), { childList: true, subtree: true });
+    });
+    await visit(s, "alpha");
+    assert.deepEqual(await s.win.evaluate(() => window.__titles), [{ title: "alpha", inEditor: true }]);
+  });
+});
