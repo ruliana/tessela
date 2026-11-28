@@ -202,6 +202,13 @@ class Chevron extends WidgetType {
   override toDOM(view: EditorView): HTMLElement {
     const dom = document.createElement("span");
     dom.className = `cm-foldmark${this.folded ? " folded" : ""}`;
+    // One chevron pointing right, drawn around the middle of a square: folded shows it as it is, open turns it a quarter, so the centre never moves.
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 12 12");
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", "M4 2L8 6L4 10");
+    svg.append(path);
+    dom.append(svg);
     dom.setAttribute("aria-hidden", "true");
     dom.title = this.folded ? "Unfold" : "Fold";
     dom.addEventListener("mousedown", (e) => {
@@ -230,7 +237,7 @@ export function chevronDecorations(state: EditorState, viewport: { from: number;
   return Decoration.set(marks);
 }
 
-/** A chevron before each line that can fold, shown on hover and always on one that is folded. */
+/** A chevron before each line that can fold: calm at rest, brighter on hover, and clear on one that is folded. */
 const chevrons = ViewPlugin.fromClass(
   class {
     decorations: DecorationSet;

@@ -170,11 +170,13 @@ h2 { margin: 14px 0 6px; font-size: 11px; font-weight: 500; letter-spacing: 0.09
 .editor .cm-selectionBackground, .editor .cm-focused .cm-selectionBackground { background: var(--selection) !important; }
 /* Fold and zoom: a chevron in the margin of a line that can fold, the chip a fold leaves, the way back above a zoom. */
 .editor .cm-line { position: relative; }
-.cm-foldmark { position: absolute; left: 4px; top: 0; width: 16px; text-align: center; color: var(--muted); cursor: pointer; opacity: 0; transform: rotate(90deg); transition: opacity 0.12s; user-select: none; }
-.cm-foldmark::before { content: "›"; }
-.cm-foldmark.folded { opacity: 0.7; transform: none; }
-.cm-line:hover .cm-foldmark { opacity: 0.7; }
-.cm-foldmark:hover { opacity: 1 !important; color: var(--accent); }
+.cm-foldmark { position: absolute; left: 3px; top: 1.5px; width: 18px; height: 1lh; display: flex; align-items: center; justify-content: center; text-indent: 0; color: var(--muted); opacity: 0.5; cursor: pointer; user-select: none; transition: opacity 0.12s, color 0.12s; }
+.cm-heading-line .cm-foldmark { top: 0; bottom: 0; height: auto; } /* a heading's row is taller than a line's: the marker is at its middle */
+.cm-foldmark svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; transform: rotate(90deg); transition: transform 0.12s; }
+.cm-foldmark.folded svg { transform: none; }
+.cm-line:hover .cm-foldmark { opacity: 0.8; }
+.cm-line .cm-foldmark.folded { opacity: 0.9; color: var(--accent); }
+.cm-line .cm-foldmark:hover { opacity: 1; color: var(--accent); }
 .cm-foldchip { margin-left: 8px; padding: 0 6px; border: 1px solid var(--border); border-radius: 9px; color: var(--muted); font: 12px var(--sans); cursor: pointer; }
 .cm-foldchip:hover { border-color: var(--accent); color: var(--text); }
 .cm-zoomtrail { padding: 2px 24px 14px; font: 13px var(--sans); color: var(--muted); }
