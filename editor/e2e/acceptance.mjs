@@ -20,6 +20,7 @@ import "./acceptance/properties.mjs";
 import "./acceptance/strip.mjs";
 import "./acceptance/tiles.mjs";
 import "./acceptance/palette.mjs";
+import "./acceptance/motion.mjs";
 import "./acceptance/dates.mjs";
 import "./acceptance/home.mjs";
 import "./acceptance/links.mjs";
@@ -48,5 +49,6 @@ import "./acceptance/drawers.mjs";
 import "./acceptance/surface.mjs";
 import "./acceptance/updates.mjs";
 import "./acceptance/writing.mjs";
+import "./acceptance/whichkey.mjs";
 
 await runAll();

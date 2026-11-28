@@ -31,11 +31,14 @@ import { summary, visibleProblems } from "../shared/problems";
 import { excerpt, searchable, textHits } from "../shared/search";
 import { createCard, type Card } from "./card";
 import { el } from "./dom";
+import { fadeSwap } from "./fade";
 import { renderInlineText } from "./inline";
+import { TYPEWRITER_FRACTION } from "../shared/typewriter";
 import { logo } from "./logo";
 import { openModsPanel } from "./modsPanel";
 import { foldable } from "./drawer";
 import { host, modExtensions, loadMods, modsInfo, registry, sideBottom, sideTop, sidebarSlot, type ModHost } from "./mods";
+import { rightPanels } from "./rightPanels";
 import { type Command, paletteOpen, togglePalette } from "./palette";
 
 const api = window.tessela;
@@ -69,8 +72,14 @@ function togglePreview(): void {
   } catch {
     // The choice just is not remembered.
   }
-  for (const c of cards) c.setLivePreview(livePreview);
   previewButton?.setAttribute("aria-pressed", String(livePreview));
+  // The pages fade out, change look, and fade back in, so the text does not snap.
+  const change = (): void => {
+    for (const c of cards) c.setLivePreview(livePreview);
+  };
+  const pane = shellEl?.querySelector<HTMLElement>(".pane");
+  if (pane) fadeSwap(pane, change);
+  else change();
 }
 
 const THEME_KEY = "tessela.theme";
@@ -513,7 +522,10 @@ function buildShell(bundle: string): void {
 
   stackEl = el("div", { class: "stack", id: "stack" });
   backlinksBody = el("div", { class: "backlinks-body" });
-  backlinksEl = el("aside", { class: "backlinks", id: "backlinks" }, sideTop, backlinksBody, sideBottom);
+  backlinksEl = el("aside", { class: "backlinks", id: "backlinks" });
+  // The right column's panels (shared/rightPanels.ts): the backlinks come first, mods add the rest.
+  rightPanels.add("backlinks", "Backlinks", el("div", { class: "backlinks-panel" }, sideTop, backlinksBody, sideBottom), true);
+  rightPanels.attach(backlinksEl);
   shellEl = el("div", { class: "shell" }, sidebar, el("main", { class: "pane" }, stackEl), backlinksEl, strip, problemsEl);
   app.replaceChildren(shellEl);
   applyLayout();
@@ -858,7 +870,7 @@ function cardDeps() {
       registry.emit("page-saved", { path });
     },
     onOpened: (path: string) => registry.emit("page-opened", { path }),
-    typewriter: () => modsInfo?.editor.typewriter !== false,
+    typewriter: () => (modsInfo?.editor.typewriter === false ? null : (modsInfo?.editor.typewriterLine ?? TYPEWRITER_FRACTION)),
     sentenceFocus: () => focusMode && focusUnit === "sentence",
     onSelectMode: (path: string, on: boolean) => registry.emit(on ? "select-mode-entered" : "select-mode-left", { path }),
     onTitleEdited: (path: string, from: string, to: string) => registry.emit("title-edited", { path, from, to }),
@@ -1130,6 +1142,8 @@ Object.assign(host, {
     await showPage(path, line);
   },
   showView: showModView,
+  // The keys of the palette's commands: they work wherever the keyboard is.
+  everywhere: () => builtinCommands().flatMap((c) => (c.hint ? [{ keys: c.hint.split(" "), label: c.label }] : [])),
   card(path, options) {
     const card = createCard(path, cardDeps(), options);
     modCards.add(card);

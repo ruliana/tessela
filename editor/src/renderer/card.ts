@@ -46,8 +46,8 @@ export interface CardDeps {
   onSelectMode?: (path: string, on: boolean) => void;
   /** Whether focus mode dims all but the current sentence. */
   sentenceFocus?: () => boolean;
-  /** Whether typewriter scrolling is on. */
-  typewriter?: () => boolean;
+  /** Where typewriter scrolling keeps the line (a fraction of the window's height from its top), or null when it is off. */
+  typewriter?: () => number | null;
   /** A save changed the page's title. */
   onTitleEdited?: (path: string, from: string, to: string) => void;
   /** What the menu in the head of the card offers; no menu while this is empty or absent. */

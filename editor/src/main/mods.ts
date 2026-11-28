@@ -6,12 +6,9 @@ import path from "node:path";
 
 import type { EditorSettings, ModEntry, ModsInfo, RecentSettings } from "../shared/api";
 import { recentCount } from "../shared/nav";
+import { typewriterLine } from "../shared/typewriter";
 import { jevIn } from "./jev";
-
-/** The config folder: `$TESSELA_CONFIG`, else the app's own data folder. */
-export function configFolder(userData: string, env: string | undefined): string {
-  return env ? path.resolve(env) : userData;
-}
+import { setSetting, settingsSection } from "./settings";
 
 const MOD_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
@@ -32,36 +29,20 @@ function modsIn(dir: string): string[] {
 
 /** The ids switched off in the config folder's settings.json (`{"mods": {"off": [...]}}`); none when it is missing or unreadable. */
 function offIn(folder: string): string[] {
-  try {
-    const off = (JSON.parse(readFileSync(path.join(folder, "settings.json"), "utf8")) as { mods?: { off?: unknown } }).mods?.off;
-    return Array.isArray(off) ? off.filter((id): id is string => typeof id === "string") : [];
-  } catch {
-    return [];
-  }
+  const off = settingsSection(folder, "mods").off;
+  return Array.isArray(off) ? off.filter((id): id is string => typeof id === "string") : [];
 }
 
 /** The Recent list's settings in the config folder's settings.json: `shown` from 1 to 30 (else 6) and `dates` (journal days included; else left out). */
 export function recentIn(folder: string): RecentSettings {
-  let saved: { shown?: unknown; dates?: unknown } = {};
-  try {
-    const recent = (JSON.parse(readFileSync(path.join(folder, "settings.json"), "utf8")) as { recent?: unknown }).recent;
-    if (typeof recent === "object" && recent !== null) saved = recent;
-  } catch {
-    // Missing or unreadable: the defaults.
-  }
+  const saved = settingsSection(folder, "recent");
   return { shown: recentCount(saved.shown), dates: saved.dates === true };
 }
 
-/** The editor's settings in the config folder's settings.json: `typewriter` is on unless it is `false`. */
+/** The editor's settings in the config folder's settings.json: `typewriter` is on unless it is `false`, `typewriterLine` is the golden ratio unless it is a number. */
 export function editorIn(folder: string): EditorSettings {
-  let saved: { typewriter?: unknown } = {};
-  try {
-    const editor = (JSON.parse(readFileSync(path.join(folder, "settings.json"), "utf8")) as { editor?: unknown }).editor;
-    if (typeof editor === "object" && editor !== null) saved = editor;
-  } catch {
-    // Missing or unreadable: the defaults.
-  }
-  return { typewriter: saved.typewriter !== false };
+  const saved = settingsSection(folder, "editor");
+  return { typewriter: saved.typewriter !== false, typewriterLine: typewriterLine(saved.typewriterLine) };
 }
 
 /**
@@ -83,28 +64,12 @@ export function listMods(folder: string, disabled: boolean, bundled?: string): M
   return { folder, disabled, ids: mods.filter((m) => !m.off).map((m) => m.id), mods, recent, editor, jev };
 }
 
-/**
- * Switches a mod off or on, in the config folder's settings.json, which keeps whatever else it
- * holds. A file that is not JSON is left as it is and the call fails: it is the person's.
- */
+/** Switches a mod off or on in the config folder's settings.json, which keeps whatever else it holds (see `setSetting`). */
 export function setModOff(folder: string, id: string, off: boolean): void {
-  const file = path.join(folder, "settings.json");
-  let settings: { mods?: { off?: unknown } } & Record<string, unknown> = {};
-  if (existsSync(file)) {
-    try {
-      const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
-      if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("not an object");
-      settings = parsed as typeof settings;
-    } catch (e) {
-      throw new Error(`settings.json cannot be read (${e instanceof Error ? e.message : String(e)}); fix or remove it first`);
-    }
-  }
   const now = new Set(offIn(folder));
   if (off) now.add(id);
   else now.delete(id);
-  settings.mods = { ...(typeof settings.mods === "object" && settings.mods !== null ? settings.mods : {}), off: [...now].sort() };
-  mkdirSync(folder, { recursive: true });
-  writeFileSync(file, `${JSON.stringify(settings, null, 2)}\n`);
+  setSetting(folder, ["mods", "off"], [...now].sort());
 }
 
 /** The file a mod asked for, or an error when it is not inside that mod's own folder. */

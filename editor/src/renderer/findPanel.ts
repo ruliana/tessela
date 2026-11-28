@@ -15,10 +15,11 @@ import {
   setSearchQuery,
 } from "@codemirror/search";
 import { type Extension, Prec } from "@codemirror/state";
-import { type EditorView, type Panel, type ViewUpdate, keymap, runScopeHandlers } from "@codemirror/view";
+import { type EditorView, type KeyBinding, type Panel, type ViewUpdate, keymap, runScopeHandlers } from "@codemirror/view";
 
 import { type Tally, countLabel, tally } from "../shared/find";
 import { el } from "./dom";
+import { keyContextField, setFindFocus } from "./keyHelp";
 
 const panels = new WeakMap<EditorView, FindPanel>();
 
@@ -79,6 +80,10 @@ class FindPanel implements Panel {
       button("replaceAll", "All", "Replace every match", () => replaceAll(view), "find-text"),
     );
     this.dom = el("div", { className: "cm-search", onkeydown: (e: KeyboardEvent) => this.keydown(e) }, row, ...(readOnly ? [] : [replaceRow]));
+    // The editor's state knows when the keyboard is in the box (the which-key panel reads it). The change
+    // is made after the event, never inside the update that mounts the box and focuses its field.
+    this.dom.addEventListener("focusin", () => this.focus(true));
+    this.dom.addEventListener("focusout", (e) => this.focus(this.dom.contains(e.relatedTarget as Node | null)));
     this.setQuery(this.query);
     this.showCount();
     panels.set(view, this);
@@ -104,15 +109,22 @@ class FindPanel implements Panel {
     }
   }
 
+  private focus(on: boolean): void {
+    queueMicrotask(() => {
+      if (panels.get(this.view) === this && this.view.dom.isConnected) this.view.dispatch({ effects: setFindFocus(on) });
+    });
+  }
+
+  /** Enter in the box: the next match, or the replacement when the cursor is in the replace field. */
+  enter(back: boolean): boolean {
+    // A button of the box takes Enter as a click, as it always did.
+    if (document.activeElement !== this.searchField && document.activeElement !== this.replaceField) return false;
+    if (document.activeElement === this.replaceField) return replaceNext(this.view);
+    return (back ? findPrevious : findNext)(this.view);
+  }
+
   private keydown(e: KeyboardEvent): void {
     if (runScopeHandlers(this.view, e, "search-panel")) e.preventDefault();
-    else if (e.key === "Enter" && e.target === this.searchField) {
-      e.preventDefault();
-      (e.shiftKey ? findPrevious : findNext)(this.view);
-    } else if (e.key === "Enter" && e.target === this.replaceField) {
-      e.preventDefault();
-      replaceNext(this.view);
-    }
   }
 
   private setQuery(query: SearchQuery): void {
@@ -161,10 +173,30 @@ function openReplace(view: EditorView): boolean {
   return true;
 }
 
+/** What CodeMirror's own search keys do, in the words of the which-key panel, by the command each runs. */
+const SEARCH_HELP = new Map<unknown, KeyBinding["help"]>([
+  [openSearchPanel, { editing: { label: "Find", group: "Find" } }],
+  [findNext, { editing: { label: "Next match", shift: "Previous match", group: "Find" }, find: { label: "Next match", shift: "Previous match" } }],
+  [closeSearchPanel, { find: "Close the find box" }],
+]);
+
+// F3 is the same as Ctrl+G: one of them is enough to list.
+const searchKeys: KeyBinding[] = searchKeymap.map((b) => (b.key === "F3" ? b : { ...b, help: SEARCH_HELP.get(b.run) }));
+
 /** Find, with its keys. */
 export function findBox(): Extension {
+  const enter = (back: boolean) => (view: EditorView) => panels.get(view)?.enter(back) ?? false;
   return [
     search({ top: true, createPanel: (view) => new FindPanel(view) }),
-    Prec.highest(keymap.of([...searchKeymap, { key: "Mod-h", run: openReplace, scope: "editor search-panel" }, { key: "Mod-Shift-h", run: openReplace, scope: "editor search-panel" }])),
+    keyContextField,
+    Prec.highest(
+      keymap.of([
+        ...searchKeys,
+        { key: "Mod-h", run: openReplace, scope: "editor search-panel", help: { editing: { label: "Find and replace", group: "Find" }, find: "Show the replace row" } },
+        { key: "Mod-Shift-h", run: openReplace, scope: "editor search-panel" },
+        // Enter in a field of the box (the box takes the key before the editor does, see keydown).
+        { key: "Enter", run: enter(false), shift: enter(true), scope: "search-panel", preventDefault: true, help: { find: { label: "Next match (in the Replace field: replace)", shift: "Previous match" } } },
+      ]),
+    ),
   ];
 }

@@ -107,8 +107,10 @@ export interface RecentSettings {
 
 /** How the editor behaves, from the config folder's settings.json (`{"editor": {"typewriter": true}}`). */
 export interface EditorSettings {
-  /** The line being written stays a third of the way down the window. On unless set to `false`. */
+  /** The line being written stays in one place in the window. On unless set to `false`. */
   typewriter: boolean;
+  /** Where that line sits, as a fraction of the window's height from its top: 0.1 to 0.9, the golden ratio (0.618) by default. */
+  typewriterLine: number;
 }
 
 /** The mods installed in the app and in the config folder (mods/<id>/main.js). */

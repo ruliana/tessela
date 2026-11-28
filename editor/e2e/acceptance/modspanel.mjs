@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { front, suite } from "../harness.mjs";
+import { front, readSettings, suite } from "../harness.mjs";
 
 const files = () => ({ "alpha.md": `${front()}Some text.\n` });
 
@@ -53,20 +53,35 @@ suite("The Mods panel", files, (test) => {
     assert.match(await s.win.textContent('.mod-row[data-mod="broken"] .mod-error'), /on purpose/);
   });
 
+  test("the first start writes a settings.json with every option commented out, and the Mods panel keeps those comments", async (s) => {
+    const before = readFileSync(resolve(s.profile, "settings.json"), "utf8");
+    assert.match(before, /\/\/ "typewriterLine": 0\.618,/);
+    assert.match(before, /Typewriter scrolling/);
+    await openPanel(s);
+    await s.win.uncheck('.mod-row[data-mod="hello"] input[type=checkbox]');
+    await apply(s);
+    const after = readFileSync(resolve(s.profile, "settings.json"), "utf8");
+    assert.match(after, /\/\/ "typewriterLine": 0\.618,/);
+    assert.deepEqual(readSettings(s.profile).mods.off, ["hello"]);
+    await openPanel(s);
+    await s.win.check('.mod-row[data-mod="hello"] input[type=checkbox]');
+    await apply(s);
+  });
+
   test("a mod switched off stays off after Apply, and on again after switching it back", async (s) => {
     assert.equal(await hasCommand(s, "Say hello from a mod"), true);
     await openPanel(s);
     assert.equal(await s.win.isDisabled(".dialog-actions .primary"), true, "nothing to apply yet");
     await s.win.uncheck('.mod-row[data-mod="hello"] input[type=checkbox]');
     await apply(s);
-    assert.deepEqual(JSON.parse(readFileSync(resolve(s.profile, "settings.json"), "utf8")).mods.off, ["hello"]);
+    assert.deepEqual(readSettings(s.profile).mods.off, ["hello"]);
     assert.equal(await hasCommand(s, "Say hello from a mod"), false);
     await openPanel(s);
     assert.equal(await status(s, "hello"), "Off");
     await s.win.check('.mod-row[data-mod="hello"] input[type=checkbox]');
     await apply(s);
     assert.equal(await hasCommand(s, "Say hello from a mod"), true);
-    assert.deepEqual(JSON.parse(readFileSync(resolve(s.profile, "settings.json"), "utf8")).mods.off, []);
+    assert.deepEqual(readSettings(s.profile).mods.off, []);
   });
 
   test("an app mod can be switched off too, and the others go on", async (s) => {

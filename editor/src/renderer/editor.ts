@@ -7,7 +7,7 @@ import {
   autocompletion,
   startCompletion,
 } from "@codemirror/autocomplete";
-import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { defaultKeymap, history, historyKeymap, indentWithTab, redo, undo } from "@codemirror/commands";
 import { languages } from "@codemirror/language-data";
 import { HighlightStyle, syntaxHighlighting, syntaxTree } from "@codemirror/language";
 import { Annotation, Compartment, EditorState, Prec, Transaction, type Extension } from "@codemirror/state";
@@ -17,6 +17,7 @@ import {
   EditorView,
   ViewPlugin,
   type ViewUpdate,
+  type KeyBinding,
   drawSelection,
   keymap,
 } from "@codemirror/view";
@@ -41,10 +42,17 @@ import { focusMarks, livePreview } from "./livePreview";
 import { isDrawn, revealPolicy } from "./reveal";
 import { sentenceMarks } from "./sentenceFocus";
 import { slashSource } from "./slash";
+import { TYPEWRITER_FRACTION } from "../shared/typewriter";
 import { typewriter } from "./typewriter";
 import { stickyHeadings } from "./headingPath";
 import { pageLanguage, pageModel } from "./pageModelField";
 import { bodyStart } from "../shared/properties";
+
+/** Undo and redo, in the words of the which-key panel. */
+function historyHelp(b: KeyBinding): KeyBinding {
+  const label = b.run === undo ? "Undo" : b.run === redo ? "Redo" : null;
+  return label ? { ...b, help: { editing: { label, group: "Edit" }, selecting: { label, group: "Edit" } } } : b;
+}
 
 export interface EditorOptions {
   vocab: () => VocabEntry[];
@@ -77,8 +85,8 @@ export interface EditorOptions {
   onSelectMode?: (on: boolean) => void;
   /** Whether focus mode dims all but the current sentence (asked at every change; `refresh()` asks again). Off when absent. */
   sentenceFocus?: () => boolean;
-  /** Whether typewriter scrolling is on (asked at every keystroke); on when absent. */
-  typewriter?: () => boolean;
+  /** Where typewriter scrolling keeps the line, as a fraction of the window's height from its top, or null when it is off (asked at every keystroke); the golden ratio when absent. */
+  typewriter?: () => number | null;
 }
 
 export interface EditorHandle {
@@ -297,7 +305,7 @@ export function createEditor(parent: HTMLElement, opts: EditorOptions): EditorHa
         queryableMarks({ pageDir: opts.pageDir, written: opts.written }),
         focusMarks(),
         sentenceMarks(opts.sentenceFocus ?? (() => false)),
-        typewriter(opts.typewriter ?? (() => true)),
+        typewriter(opts.typewriter ?? (() => TYPEWRITER_FRACTION)),
         preview.of(previewOn ? previewExtension() : []),
         blockKeymap,
         formatting,
@@ -307,7 +315,7 @@ export function createEditor(parent: HTMLElement, opts: EditorOptions): EditorHa
         findBox(),
         Prec.highest(
           keymap.of([
-            { key: "Mod-l", run: smartLinkCommand },
+            { key: "Mod-l", run: smartLinkCommand, help: { editing: { label: "Link: search for a page", group: "Format" } } },
             // The Super key on Linux and Windows.
             { key: "Meta-l", run: smartLinkCommand },
             {
@@ -316,7 +324,7 @@ export function createEditor(parent: HTMLElement, opts: EditorOptions): EditorHa
             },
           ]),
         ),
-        keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
+        keymap.of([...defaultKeymap, ...historyKeymap.map(historyHelp), indentWithTab]),
         EditorView.domEventHandlers({
           focus() {
             opts.onFocus?.();

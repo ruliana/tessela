@@ -200,7 +200,7 @@ h2 { margin: 14px 0 6px; font-size: 11px; font-weight: 500; letter-spacing: 0.09
 .welcome { display: grid; place-items: center; height: 100%; text-align: center; gap: 12px; }
 .welcome > div { max-width: 420px; padding: 24px; }
 .error { color: var(--warn); }
-#app { height: 100%; }
+#app { height: 100%; overflow: hidden; }
 [hidden] { display: none !important; }
 
 .results h2 { margin-top: 4px; }
@@ -440,11 +440,16 @@ h2 { margin: 14px 0 6px; font-size: 11px; font-weight: 500; letter-spacing: 0.09
 .shell[data-sidebar="0"] { --side-w: 0px; }
 .shell[data-backlinks="0"] { --back-w: 0px; }
 .shell[data-sidebar="0"] .sidebar, .shell[data-backlinks="0"] .backlinks { visibility: hidden; padding: 0; border-width: 0; overflow: hidden; }
-.shell[data-focus="1"] .sidebar, .shell[data-focus="1"] .backlinks { visibility: hidden; }
+/* Focus slides the panels out to their own sides and back; visibility lasts as long as the slide, so they stay drawn while moving. */
+.sidebar, .backlinks { transition: transform 0.18s ease, opacity 0.18s ease, visibility 0.18s; }
+.shell[data-sidebar="0"] .sidebar, .shell[data-backlinks="0"] .backlinks { transition: none; }
+.shell[data-focus="1"] .sidebar, .shell[data-focus="1"] .backlinks { visibility: hidden; opacity: 0; }
+.shell[data-focus="1"] .sidebar { transform: translateX(-100%); }
+.shell[data-focus="1"] .backlinks { transform: translateX(100%); }
 .shell[data-focus="1"] .cm-focused .cm-line:not(.cm-focus-cur), .shell[data-focus="1"] .cm-focused .cm-props, .shell[data-focus="1"] .cm-focused .cm-lp-tablewrap { opacity: 0.32; transition: opacity 0.2s; }
 .pref[aria-pressed="true"] { color: var(--accent); font-weight: 500; }
 .shell[data-focus="1"][data-focus-unit="sentence"] .cm-focused .cm-focus-out { opacity: 0.32; transition: opacity 0.2s; }
-@media (prefers-reduced-motion: reduce) { .shell, .shell[data-focus="1"] .cm-line, .shell[data-focus="1"] .cm-focus-out { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { .shell, .sidebar, .backlinks, .shell[data-focus="1"] .cm-line, .shell[data-focus="1"] .cm-focus-out { transition: none !important; } }
 
 /* The command palette. */
 .palette { position: fixed; inset: 0; z-index: 50; display: grid; place-items: start center; padding-top: 12vh; background: color-mix(in srgb, var(--text) 28%, transparent); }
@@ -483,6 +488,18 @@ h2 { margin: 14px 0 6px; font-size: 11px; font-weight: 500; letter-spacing: 0.09
 .dialog-actions .secondary { background: none; border: 1px solid var(--border); }
 .dialog-actions button:disabled { opacity: 0.45; cursor: default; }
 .dialog-actions .primary.danger { background: var(--warn); }
+
+/* The right column's panels: tabs choose the one that is shown, a pin keeps a panel open beside it. */
+.right-tabs { position: sticky; top: -16px; z-index: 3; display: flex; gap: 2px; margin: -16px -14px 14px; padding: 8px 10px 0; background: var(--panel); border-bottom: 1px solid var(--border); }
+.right-tab-wrap { display: flex; align-items: baseline; margin-bottom: -1px; border-bottom: 2px solid transparent; }
+.right-tab-wrap:has(.right-tab[aria-selected="true"]) { border-bottom-color: var(--accent); }
+.right-tab { background: none; border: 0; padding: 4px 4px 6px 8px; color: var(--muted); font: 600 12px/1 var(--sans); cursor: pointer; }
+.right-tab[aria-selected="true"], .right-tab:hover { color: var(--text); }
+.right-pin { background: none; border: 0; padding: 4px 6px 6px 0; color: var(--muted); font: 500 10px/1 var(--sans); letter-spacing: 0.04em; text-transform: uppercase; opacity: 0.45; cursor: pointer; }
+.right-tab-wrap:hover .right-pin, .right-pin:focus-visible, .right-pin[aria-pressed="true"] { opacity: 1; }
+.right-pin[aria-pressed="true"] { color: var(--accent); }
+.right-panel[hidden] { display: none; }
+.right-panel:not([hidden]) ~ .right-panel:not([hidden]) { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); }
 
 /* The slot at the top of the right column that mods draw in; the peek is its first user. */
 .side-top:empty { display: none; }
