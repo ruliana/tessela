@@ -13,6 +13,9 @@ fn copy(name: &str) -> PathBuf {
         std::fs::create_dir_all(to).unwrap();
         for entry in from.read_dir().unwrap() {
             let entry = entry.unwrap();
+            if entry.file_name() == ".tessela" {
+                continue;
+            }
             let target = to.join(entry.file_name());
             if entry.path().is_dir() {
                 walk(&entry.path(), &target);
@@ -162,4 +165,32 @@ fn writing_keeps_hand_written_indexes_unless_forced() {
     let reloaded = Bundle::load(&dir).unwrap();
     assert_eq!(reloaded.pages.len(), bundle.pages.len());
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// Other tests load the fixture itself, and a load writes its parse cache into `.tessela/cache/` there
+/// (temporary files that are renamed a moment later). A copy that walked into it failed with "No such
+/// file" when an entry went away between listing it and copying it, so a copy leaves the cache out.
+#[test]
+fn a_copy_of_the_fixture_is_not_hurt_by_loads_of_the_fixture() {
+    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let loaders: Vec<_> = (0..3)
+        .map(|_| {
+            let stop = stop.clone();
+            std::thread::spawn(move || {
+                while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                    let _ = std::fs::remove_dir_all(fixture().join(".tessela"));
+                    Bundle::load(fixture()).unwrap();
+                }
+            })
+        })
+        .collect();
+    for i in 0..300 {
+        let dir = copy(&format!("race{i}"));
+        assert!(!dir.join(".tessela").exists());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+    stop.store(true, std::sync::atomic::Ordering::Relaxed);
+    for loader in loaders {
+        loader.join().unwrap();
+    }
 }
