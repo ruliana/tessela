@@ -51,7 +51,7 @@ class ImageWidget extends WidgetType {
   constructor(
     readonly src: string,
     readonly alt: string,
-    /** The picture of a bullet that holds one: a block of its own, with the text around it as its caption. */
+    /** The picture of a bullet that holds one: a block of its own, with its alt text under it as its legend. */
     private readonly figure = false,
   ) {
     super();
@@ -65,7 +65,7 @@ class ImageWidget extends WidgetType {
   }
   override toDOM(view: EditorView): HTMLElement {
     const img = document.createElement("img");
-    img.className = this.figure ? "cm-lp-image cm-lp-figure" : "cm-lp-image";
+    img.className = "cm-lp-image";
     img.src = this.src;
     img.alt = this.alt;
     img.title = this.alt;
@@ -74,7 +74,18 @@ class ImageWidget extends WidgetType {
       failedImages.add(this.src);
       view.dispatch({ effects: imageFailed.of(null) });
     };
-    return img;
+    if (!this.figure) return img;
+    // The legend is the alt text and nothing else: none when there is none.
+    const figure = document.createElement("span");
+    figure.className = "cm-lp-figure";
+    figure.append(img);
+    if (this.alt) {
+      const legend = document.createElement("span");
+      legend.className = "cm-lp-legend";
+      legend.textContent = this.alt;
+      figure.append(legend);
+    }
+    return figure;
   }
 }
 
@@ -110,20 +121,10 @@ const numMark = (digits: number) => Decoration.mark({ class: "cm-lp-num", attrib
 const itemLine = (kind: "bullet" | "task" | "num", indent: number, digits: number) =>
   Decoration.line({ class: `cm-lp-item cm-lp-item-${kind}`, attributes: { style: `--ind:${indent};--d:${digits}` } });
 const figureLine = (indent: number) => Decoration.line({ class: "cm-lp-figure-line", attributes: { style: `--ind:${indent}` } });
-const caption = Decoration.mark({ class: "cm-lp-caption" });
 
 /** The picture that makes a bullet a figure: the first one in the item, when it is on the line of the marker and is drawn as a picture. */
 interface Figure {
   image: SyntaxNode;
-  src: string;
-  /** The alt text in the brackets, the text before the picture, or the text after it: the first there is. */
-  alt: string;
-  /** The text on the line before the picture and after it, trimmed; null when there is none. */
-  before: { from: number; to: number } | null;
-  after: { from: number; to: number } | null;
-  /** Where the blank between the text and the picture is, on each side. */
-  gapBefore: { from: number; to: number } | null;
-  gapAfter: { from: number; to: number } | null;
 }
 
 /** The width of the leading blank of a line, a tab counting as four. */
@@ -160,11 +161,6 @@ export function inlineDecorations(state: EditorState, visible: readonly DrawnRan
     while (pos < limit && /[ \t]/.test(state.sliceDoc(pos, pos + 1))) pos++;
     return pos;
   };
-  /** The same, backwards: the end of the text that ends before `pos`. */
-  const trimBlanks = (pos: number, floor: number) => {
-    while (pos > floor && /[ \t]/.test(state.sliceDoc(pos - 1, pos))) pos--;
-    return pos;
-  };
   /** The figure of a bullet, when its first picture is on the marker's line and is drawn as a picture. */
   const figureOf = (item: SyntaxNode, line: { from: number; to: number }): Figure | null => {
     if (item.parent?.name !== "BulletList") return null;
@@ -175,23 +171,7 @@ export function inlineDecorations(state: EditorState, visible: readonly DrawnRan
     if (!image || !marker || !url || marks.length < 2 || image.from > line.to) return null;
     const src = opts.imageUrl(state.sliceDoc(url.from, url.to));
     if (src === null || failedImages.has(src)) return null;
-    // The text on the line, on each side of the picture, without the blanks around it.
-    const textStart = skipBlanks(marker.to, image.from);
-    const beforeEnd = trimBlanks(image.from, textStart);
-    const afterStart = skipBlanks(image.to, line.to);
-    const afterEnd = trimBlanks(line.to, afterStart);
-    const before = beforeEnd > textStart ? { from: textStart, to: beforeEnd } : null;
-    const after = afterEnd > afterStart ? { from: afterStart, to: afterEnd } : null;
-    const text = (part: { from: number; to: number } | null) => (part ? state.sliceDoc(part.from, part.to) : "");
-    return {
-      image,
-      src,
-      alt: text(before) || text(after),
-      before,
-      after,
-      gapBefore: before && beforeEnd < image.from ? { from: beforeEnd, to: image.from } : null,
-      gapAfter: after && afterStart > image.to ? { from: image.to, to: afterStart } : null,
-    };
+    return { image };
   };
   /** Whether the construct that a mark belongs to is typed. */
   const inside = (parent: SyntaxNode | null) => parent !== null && typed(parent.from, parent.to);
@@ -234,7 +214,6 @@ export function inlineDecorations(state: EditorState, visible: readonly DrawnRan
             const textStart = skipBlanks(ref.to, line.to);
             mark(ref.from, Math.max(ref.to, textStart > ref.to ? ref.to + 1 : ref.to), typed(ref.from, ref.to + 1), (n) => rawHang("cm-mk-figure", n, 0));
             if (textStart > ref.to + 1) ranges.push(hide.range(ref.to + 1, textStart));
-            for (const part of [figure.before, figure.after]) if (part) ranges.push(caption.range(part.from, part.to));
           } else {
             // Ordered lists keep their numbers. A bullet is typed when the cursor is at it.
             if (list === "BulletList") {
@@ -277,12 +256,11 @@ export function inlineDecorations(state: EditorState, visible: readonly DrawnRan
             ranges.push(hide.range(ref.from, marks[0]!.to), missing.range(marks[0]!.to, marks[1]!.from), hide.range(marks[1]!.from, ref.to));
             return false;
           }
-          // The first picture of a bullet is its figure: the blanks between it and the text are not drawn.
+          // The first picture of a bullet is its figure.
           const item = ref.node.parent?.name === "Paragraph" ? ref.node.parent.parent : null;
           const figure = item?.name === "ListItem" ? figureOf(item, lineOf(item.from)) : null;
           const isFigure = figure !== null && figure.image.from === ref.from;
-          if (isFigure) for (const gap of [figure.gapBefore, figure.gapAfter]) if (gap) ranges.push(hide.range(gap.from, gap.to));
-          ranges.push(Decoration.replace({ widget: new ImageWidget(src, isFigure ? alt || figure.alt : alt, isFigure) }).range(ref.from, ref.to));
+          ranges.push(Decoration.replace({ widget: new ImageWidget(src, alt, isFigure) }).range(ref.from, ref.to));
           return false;
         } else if (name === "Link") {
           // Only links written inline, [text](target): a reference [text][ref] stays as typed.

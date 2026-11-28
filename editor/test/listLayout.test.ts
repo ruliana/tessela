@@ -103,32 +103,27 @@ describe("a bullet that holds a picture is a figure", () => {
     }
   });
 
-  it("the text before the picture is its alt text, and with none the text after it; the alt in the brackets comes first", () => {
+  it("its legend is the alt text in the brackets and nothing else: the text around the picture is not made into one", () => {
     const alt = (doc: string) => widgets(draw(doc, 0))[0]?.widget?.alt;
-    expect(alt("- Sticky mixing ![](/assets/a.png)")).toBe("Sticky mixing");
-    expect(alt("- ![](/assets/a.png) Sticky mixing")).toBe("Sticky mixing");
-    expect(alt("- before ![](/assets/a.png) after")).toBe("before");
-    expect(alt("- before ![written](/assets/a.png) after")).toBe("written");
-    expect(alt("- ![](/assets/a.png)")).toBe("");
+    expect(alt("- ![written](/assets/a.png) after")).toBe("written");
+    expect(alt("- before ![written](/assets/a.png)")).toBe("written");
+    for (const doc of ["- Sticky mixing ![](/assets/a.png)", "- ![](/assets/a.png) Sticky mixing", "- before ![](/assets/a.png) after", "- ![](/assets/a.png)"]) {
+      expect(alt(doc), doc).toBe("");
+    }
   });
 
-  it("the text around the picture is a caption: drawn small, with the blanks between it and the picture hidden", () => {
+  it("leaves the text around the picture as it is: no caption, and no blank hidden but the marker's", () => {
     const doc = "- before ![](/assets/a.png)  after";
     const ds = draw(doc);
-    expect(withClass(ds, "cm-lp-caption").map((d) => doc.slice(d.from, d.to))).toEqual(["before", "after"]);
-    const picture = widgets(ds)[0]!;
+    expect(ds.filter((d) => d.cls?.includes("caption"))).toEqual([]);
     const hidden = ds.filter((d) => !d.cls && !d.widget).map((d) => `${d.from}-${d.to}`);
-    // The marker with its space and the blanks on both sides of the picture (the blank before it is a
-    // single space, after it two).
-    expect(hidden).toEqual(expect.arrayContaining(["0-2", `${picture.from - 1}-${picture.from}`, `${picture.to}-${picture.to + 2}`]));
+    expect(hidden).toEqual(["0-2"]);
   });
 
-  it("opens as text when the cursor is in the picture, and keeps its caption and its place", () => {
-    const doc = "- ![](/assets/a.png) after";
-    const ds = draw(doc, 5);
+  it("opens as text when the cursor is in the picture, and keeps its place", () => {
+    const ds = draw("- ![](/assets/a.png) after", 5);
     expect(widgets(ds)).toEqual([]);
     expect(withClass(ds, "cm-lp-figure-line")).toHaveLength(1);
-    expect(withClass(ds, "cm-lp-caption").map((d) => doc.slice(d.from, d.to))).toEqual(["after"]);
   });
 
   it("shows its marker as typed, in the margin, only with the cursor at it", () => {
