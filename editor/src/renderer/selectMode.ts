@@ -28,12 +28,20 @@ import type { PageModel, PageNode } from "../shared/pageModel";
 import { foldsFollowMoves } from "./blockMoves";
 import { pageModel } from "./pageModelField";
 
+/** What to select: blocks (nodes, or offsets of the lines they start on), as their own text or not, and the block the widening began on. */
+export interface Target {
+  anchor: PageNode | number;
+  head: PageNode | number;
+  own?: boolean;
+  focus?: PageNode | number;
+}
+
 /**
  * Selects blocks: the effect that goes with the text selection in the transaction that does it (use
  * `selectionSpec`). A node is one of the page model of the state the transaction starts from, a number
  * is an offset into the document the transaction makes: the block that starts on its line is meant.
  */
-export const setBlockSelection = StateEffect.define<{ anchor: PageNode | number; head: PageNode | number; heading?: boolean; depth?: number }>();
+export const setBlockSelection = StateEffect.define<Target>();
 
 /** A node of the model of the new document: the same node, or the one at the same place when the text came out the same. */
 function resolve(model: PageModel, target: PageNode | number): PageNode | null {
@@ -42,10 +50,11 @@ function resolve(model: PageModel, target: PageNode | number): PageNode | null {
   return model.nodes.find((n) => n.from === target.from && n.kind === target.kind) ?? null;
 }
 
-function select(model: PageModel, value: { anchor: PageNode | number; head: PageNode | number; heading?: boolean; depth?: number }): BlockSelection | null {
+function select(model: PageModel, value: Target): BlockSelection | null {
   const anchor = resolve(model, value.anchor);
   const head = resolve(model, value.head);
-  return anchor && head ? makeSelection(anchor, head, value.heading === true, value.depth) : null;
+  const focus = value.focus === undefined ? null : resolve(model, value.focus);
+  return anchor && head ? makeSelection(anchor, head, value.own === true, focus ?? anchor) : null;
 }
 
 /** The blocks that are selected, or null while the person is editing. */
@@ -119,7 +128,7 @@ function projection(doc: Text, sel: BlockSelection): EditorSelection {
 export function selectionSpec(state: EditorState, sel: BlockSelection): TransactionSpec {
   return {
     selection: projection(state.doc, sel),
-    effects: setBlockSelection.of({ anchor: sel.anchor, head: sel.head, heading: sel.heading, depth: sel.depth }),
+    effects: setBlockSelection.of({ anchor: sel.anchor, head: sel.head, own: sel.own, focus: sel.focus }),
     scrollIntoView: true,
   };
 }
@@ -131,7 +140,7 @@ export function selectionSpec(state: EditorState, sel: BlockSelection): Transact
 export function selectAtSpec(
   doc: Text,
   model: PageModel,
-  targets: { anchor: number; head: number; heading?: boolean; depth?: number },
+  targets: Target,
 ): TransactionSpec | null {
   const sel = select(model, targets);
   return sel ? { selection: projection(doc, sel), effects: setBlockSelection.of(targets), scrollIntoView: true } : null;

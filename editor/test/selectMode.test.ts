@@ -1,12 +1,12 @@
 // Select mode as the table in `renderer/blockKeys.ts` has it, one key at a time on an editor state, and
 // the block selection (`shared/blockSelection.ts`) underneath. The known bugs of the old select mode are
 // here as tests of the rules that fix them: Escape and Up/Down that ignored a zoom and a fold, Backspace
-// that left blank lines and ended the mode, and Escape that focus mode took first.
+// that left blank lines and ended the mode, and Escape that went on to leave focus mode.
 
 import { Text } from "@codemirror/state";
 import { describe, expect, it } from "vitest";
 
-import { LEAVE, STAY, cutBlocks, extendTo, respond, typed } from "../src/renderer/blockKeys";
+import { STAY, cutBlocks, extendTo, respond, typed } from "../src/renderer/blockKeys";
 import { blockSelection, selectedBlocks } from "../src/renderer/selectMode";
 import { removalRange } from "../src/shared/blockSelection";
 import { type Setup, kinds, offsetOf, pageState, picked, press, selectedText, selecting } from "./support/selecting";
@@ -14,10 +14,13 @@ import { type Setup, kinds, offsetOf, pageState, picked, press, selectedText, se
 const PAGE = ["# Title", "", "Intro", "", "- one", "  - child", "- two", "", "```js", "let a", "", "let b", "```", "", "Last"].join("\n");
 
 describe("Escape", () => {
-  it("selects the block at the cursor, with what it owns, and the text selection is those lines", () => {
+  it("selects the block at the cursor, and a second Escape takes in what it owns", () => {
     const state = selecting("- a\n- b\n  - c\n- d", 1);
-    expect(picked(state)).toEqual([1, 2]);
-    expect(selectedText(state)).toBe("- b\n  - c");
+    expect(picked(state)).toEqual([1, 1]);
+    expect(selectedText(state)).toBe("- b");
+    const both = press(state, "Escape");
+    expect(picked(both)).toEqual([1, 2]);
+    expect(selectedText(both)).toBe("- b\n  - c");
   });
 
   it("widens to the parent, the list, the section and the page, and then has nothing left", () => {
@@ -29,7 +32,19 @@ describe("Escape", () => {
     }
     // b; the item a with b in it; the list; the section One (with Two in it); the page.
     expect(seen).toEqual(["3-3", "2-3", "2-4", "0-8", "0-12"]);
-    expect(respond(state, "Escape")).toBe(LEAVE);
+    expect(respond(state, "Escape")).toBe(STAY);
+  });
+
+  it("stops once for the block, once for the block with its children, and then climbs; a block with no children has one stop", () => {
+    const text = "- a\n  - b\n- c";
+    const seen = (line: number): string[] => {
+      let state = selecting(text, line);
+      const out = [picked(state)!.join("-")];
+      for (let i = 0; i < 4; i++) out.push(picked((state = press(state, "Escape")))!.join("-"));
+      return out;
+    };
+    expect(seen(0)).toEqual(["0-0", "0-1", "0-2", "0-2", "0-2"]);
+    expect(seen(2)).toEqual(["2-2", "0-2", "0-2", "0-2", "0-2"]);
   });
 
   it("takes a heading as its line, then its section", () => {
@@ -38,9 +53,9 @@ describe("Escape", () => {
     expect(picked(press(state, "Escape"))).toEqual([0, 2]);
   });
 
-  it("selects nothing in a gap between blocks, and goes on to focus mode", () => {
+  it("selects nothing in a gap between blocks: the key is not taken", () => {
     const state = pageState("a\n\nb", { at: 2 });
-    expect(respond(state, "Escape")).toBe(LEAVE);
+    expect(respond(state, "Escape")).toBeNull();
   });
 
   it("does not take in the front matter: the page is its blocks", () => {
@@ -48,12 +63,12 @@ describe("Escape", () => {
     let state = selecting(text, 4);
     state = press(state, "Escape");
     expect(picked(state)).toEqual([4, 6]);
-    expect(respond(state, "Escape")).toBe(LEAVE);
-    expect(respond(pageState(text, { at: 5 }), "Escape")).toBe(LEAVE);
+    expect(respond(state, "Escape")).toBe(STAY);
+    expect(respond(pageState(text, { at: 5 }), "Escape")).toBeNull();
   });
 
   // Known bug: Escape widened past a zoom, to the section and the page outside it.
-  it("stops at a zoom: nothing outside it is selected, and with nothing left to widen it moves on to focus mode", () => {
+  it("stops at a zoom: nothing outside it is selected", () => {
     const text = "# A\n\n- one\n  - child\n- two\n\n# B\n\ntext";
     // Zoomed in on the item `one`, lines 2-3.
     const setup: Setup = { zoom: { first: 2, last: 3 } };
@@ -61,7 +76,7 @@ describe("Escape", () => {
     expect(picked(state)).toEqual([3, 3]);
     state = press(state, "Escape");
     expect(picked(state)).toEqual([2, 3]);
-    expect(respond(state, "Escape")).toBe(LEAVE);
+    expect(respond(state, "Escape")).toBe(STAY);
   });
 
   it("is the whole zoomed block when the zoom is a section, and not the page around it", () => {
@@ -69,20 +84,50 @@ describe("Escape", () => {
     const state = selecting(text, 6, { zoom: { first: 4, last: 8 } });
     expect(picked(state)).toEqual([6, 6]);
     expect(picked(press(state, "Escape"))).toEqual([4, 8]);
-    expect(respond(press(state, "Escape"), "Escape")).toBe(LEAVE);
+    expect(respond(press(state, "Escape"), "Escape")).toBe(STAY);
+  });
+
+  // Known bug (0.5.1 feedback): Escape with nothing left to widen asked focus mode to end, so that pressing it
+  // again and again left focus mode. It never does, in select mode or out of it.
+  it("never leaves focus mode: with nothing to widen it does nothing", () => {
+    const whole = press(selecting("a\n\nb", 0), "Escape");
+    expect(respond(whole, "Escape")).toBe(STAY);
+    expect(picked(whole)).toEqual([0, 2]);
+  });
+});
+
+describe("Shift+Escape", () => {
+  it("gives back what Escape took in, one step at a time, down to the block Escape began on", () => {
+    const text = "# One\n\n- a\n  - b\n- c\n\ntext";
+    const start = selecting(text, 3);
+    let state = start;
+    const widened = [picked(state)!.join("-")];
+    for (let i = 0; i < 4; i++) widened.push(picked((state = press(state, "Escape")))!.join("-"));
+    expect(widened).toEqual(["3-3", "2-3", "2-4", "0-6", "0-6"]);
+    const back = [picked(state)!.join("-")];
+    for (let i = 0; i < 5; i++) back.push(picked((state = press(state, "Shift-Escape")))!.join("-"));
+    expect(back).toEqual(["0-6", "2-4", "2-3", "3-3", "3-3", "3-3"]);
+    expect(respond(state, "Shift-Escape")).toBe(STAY);
+  });
+
+  it("gives back the children of a block taken in with them, and is not taken while editing", () => {
+    const both = press(selecting("- a\n  - b\n- c", 0), "Escape");
+    expect(picked(both)).toEqual([0, 1]);
+    expect(picked(press(both, "Shift-Escape"))).toEqual([0, 0]);
+    expect(respond(pageState("- a"), "Shift-Escape")).toBeNull();
   });
 });
 
 describe("Up and Down", () => {
-  it("step through the blocks in the order they are read, a heading as its own line, and stay at the ends", () => {
+  it("step through every block in the order they are read, children included, a heading as its own line, and stay at the ends", () => {
     let state = selecting(PAGE, 2);
     const seen: string[] = [];
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < 8; i++) {
       seen.push(picked(state)!.join("-"));
       state = press(state, "ArrowDown");
     }
-    // An item is left with what is nested in it: the child is not a stop on the way down.
-    expect(seen).toEqual(["2-2", "4-5", "6-6", "8-12", "14-14", "14-14", "14-14", "14-14", "14-14"]);
+    // A parent is its own text: the child is the next stop.
+    expect(seen).toEqual(["2-2", "4-4", "5-5", "6-6", "8-12", "14-14", "14-14", "14-14"]);
     expect(respond(state, "ArrowDown")).toBe(STAY);
     expect(picked(press(selecting(PAGE, 2), "ArrowUp"))).toEqual([0, 0]);
     expect(respond(selecting(PAGE, 0), "ArrowUp")).toBe(STAY);
@@ -90,20 +135,22 @@ describe("Up and Down", () => {
 
   // Known bug: Down selected blocks inside a fold, and Up from after it went into it.
   it("skip what a fold hides", () => {
-    // The item `one` is folded: its child is hidden.
-    const state = selecting(PAGE, 4, { folds: [{ first: 4, last: 5 }] });
+    // The item `one` is folded: its child is hidden, so it is one block with the child in it.
+    const folded = { folds: [{ first: 4, last: 5 }] };
+    const state = selecting(PAGE, 4, folded);
     expect(picked(state)).toEqual([4, 5]);
     expect(picked(press(state, "ArrowDown"))).toEqual([6, 6]);
-    // Begun on `two`, the child is deeper than the walk: Up leaves `one` with it.
-    expect(picked(press(selecting(PAGE, 6), "ArrowUp"))).toEqual([4, 5]);
-    expect(picked(press(selecting(PAGE, 6, { folds: [{ first: 4, last: 5 }] }), "ArrowUp"))).toEqual([4, 5]);
+    expect(picked(press(selecting(PAGE, 6, folded), "ArrowUp"))).toEqual([4, 5]);
+    // Unfolded, Up from `two` goes to the child, and not to its parent with it.
+    expect(picked(press(selecting(PAGE, 6), "ArrowUp"))).toEqual([5, 5]);
   });
 
   it("skip the blocks that a folded heading hides", () => {
     const text = "# A\n\none\n\ntwo\n\n# B\n\nthree";
     const folded = { folds: [{ first: 0, last: 4 }] };
     const state = selecting(text, 0, folded);
-    expect(picked(state)).toEqual([0, 0]);
+    // The heading is selected with the section it hides.
+    expect(picked(state)).toEqual([0, 4]);
     expect(picked(press(state, "ArrowDown"))).toEqual([6, 6]);
   });
 
@@ -126,38 +173,33 @@ describe("Up and Down", () => {
     expect(respond(state, "ArrowUp")).toBeNull();
   });
 
-  // Known bug (0.5.0 feedback): Up onto a parent, then Down, went past its children, and from a page with
-  // nothing else got stuck. Down now goes into the children, as deep as the block select mode began on.
-  it("go back down into the children of a parent they went up to, as deep as the block they began on", () => {
+  // Known bug (0.5.1 feedback): Up and Down stopped at the level of the block select mode began on, and Up onto a
+  // parent selected it with all its children. Moving always goes to the deepest block, one block at a time.
+  it("go to the deepest block, wherever select mode began, and Up never takes in the children of the parent it reaches", () => {
     const text = "- a\n  - b\n    - c\n- d";
-    const deep = selecting(text, 2);
-    // Up climbs out of c and b, and Down comes back the same way, to d.
-    const seen: string[] = [];
-    let state = deep;
-    for (const key of ["ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowDown"] as const) {
-      state = press(state, key);
-      seen.push(picked(state)!.join("-"));
-    }
-    expect(seen).toEqual(["1-2", "0-2", "1-2", "2-2", "3-3"]);
-    // Begun on b, c is deeper than the level of the walk: it is not a stop, and the parent still leads back to b.
-    const mid = selecting(text, 1);
-    expect(picked(press(mid, "ArrowUp"))).toEqual([0, 2]);
-    expect(picked(press(mid, "ArrowUp", "ArrowDown"))).toEqual([1, 2]);
-    expect(picked(press(mid, "ArrowDown"))).toEqual([3, 3]);
-    // Begun at the top, nothing nested is a stop.
-    expect(picked(press(selecting(text, 0), "ArrowDown"))).toEqual([3, 3]);
+    const walk = (from: number, keys: Parameters<typeof press>[1][]): string[] => {
+      let state = selecting(text, from);
+      return keys.map((key) => picked((state = press(state, key)))!.join("-"));
+    };
+    // From the top, Down goes in to b and c, then out to d.
+    expect(walk(0, ["ArrowDown", "ArrowDown", "ArrowDown"])).toEqual(["1-1", "2-2", "3-3"]);
+    // From d, Up goes to c, the deepest, then up through its parents, each as its own text.
+    expect(walk(3, ["ArrowUp", "ArrowUp", "ArrowUp"])).toEqual(["2-2", "1-1", "0-0"]);
+    // Begun in the middle, it is the same.
+    expect(walk(1, ["ArrowDown", "ArrowUp", "ArrowUp"])).toEqual(["2-2", "1-1", "0-0"]);
   });
 
   it("do not get stuck on a parent that is all there is", () => {
     const state = press(selecting("- a\n  - b", 1), "ArrowUp");
-    expect(picked(state)).toEqual([0, 1]);
+    expect(picked(state)).toEqual([0, 0]);
     expect(picked(press(state, "ArrowDown"))).toEqual([1, 1]);
   });
 
-  it("keep the level of the walk when Escape climbs to the parents", () => {
-    const state = press(selecting("- a\n  - b\n    - c\n- d", 2), "Escape", "Escape");
-    expect(picked(state)).toEqual([0, 2]);
-    expect(picked(press(state, "ArrowDown"))).toEqual([1, 2]);
+  it("leave a parent taken in with its children the way Down always does: after them", () => {
+    const state = press(selecting("- a\n  - b\n- c", 0), "Escape");
+    expect(picked(state)).toEqual([0, 1]);
+    expect(picked(press(state, "ArrowDown"))).toEqual([2, 2]);
+    expect(picked(press(selecting("- a\n  - b\n- c", 2), "ArrowUp"))).toEqual([1, 1]);
   });
 });
 
@@ -242,10 +284,10 @@ describe("leaving select mode", () => {
     expect(picked(state.update({ scrollIntoView: true }).state)).toEqual([2, 2]);
   });
 
-  it("Escape with nothing left to widen is for focus mode, and the cursor goes to the start when that is off", () => {
+  it("Escape with nothing left to widen does nothing: select mode stays, as does focus mode", () => {
     const state = press(selecting("a\n\nb", 0), "Escape");
     expect(picked(state)).toEqual([0, 2]);
-    expect(respond(state, "Escape")).toBe(LEAVE);
+    expect(respond(state, "Escape")).toBe(STAY);
   });
 });
 
@@ -255,8 +297,8 @@ describe("Backspace and Delete", () => {
     for (const key of ["Backspace", "Delete"] as const) {
       const state = press(selecting(PAGE, 2), key);
       expect(state.doc.toString()).toBe(PAGE.replace("Intro\n\n", ""));
-      expect(picked(state)).toEqual([2, 3]);
-      expect(selectedText(state)).toBe("- one\n  - child");
+      expect(picked(state)).toEqual([2, 2]);
+      expect(selectedText(state)).toBe("- one");
     }
   });
 
@@ -292,7 +334,8 @@ describe("Backspace and Delete", () => {
   });
 
   it("cut takes the blocks as Markdown, and removes them the same way", () => {
-    const cut = cutBlocks(selecting(PAGE, 4))!;
+    expect(cutBlocks(selecting(PAGE, 4))!.text).toBe("- one");
+    const cut = cutBlocks(press(selecting(PAGE, 4), "Escape"))!;
     expect(cut.text).toBe("- one\n  - child");
     expect(cutBlocks(pageState(PAGE))).toBeNull();
   });
@@ -321,7 +364,8 @@ describe("the other keys of select mode, on the blocks, which stay selected", ()
     const one = press(selecting("a\n\nb", 0), "Mod-d");
     expect(one.doc.toString()).toBe("a\n\na\n\nb");
     expect(picked(one)).toEqual([2, 2]);
-    const items = press(selecting("- a\n  - b\n- c", 0), "Mod-d");
+    // What is selected is what is copied: with Escape again the item takes its children along.
+    const items = press(selecting("- a\n  - b\n- c", 0), "Escape", "Mod-d");
     expect(items.doc.toString()).toBe("- a\n  - b\n- a\n  - b\n- c");
     expect(picked(items)).toEqual([2, 3]);
     expect(respond(pageState("a"), "Mod-d")).toBeNull();
@@ -351,7 +395,7 @@ describe("what is selected", () => {
   it("is exposed to mods as the blocks, in page order, and nothing while editing", () => {
     const state = selecting(PAGE, 4);
     expect(selectedBlocks(state).map((n) => n.startLine)).toEqual([5]);
-    expect(selectedBlocks(press(state, "Shift-ArrowDown")).map((n) => n.startLine)).toEqual([5, 7]);
+    expect(selectedBlocks(press(state, "Shift-ArrowDown", "Shift-ArrowDown")).map((n) => n.startLine)).toEqual([5, 7]);
     expect(selectedBlocks(pageState(PAGE))).toEqual([]);
     expect(pageState(PAGE).field(blockSelection)).toBeNull();
   });

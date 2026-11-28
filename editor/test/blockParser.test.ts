@@ -386,8 +386,9 @@ describe("the block parser: edge cases", () => {
 });
 
 describe("Escape and block selection over blank lines", () => {
-  it("selects an item and what is nested in it, and no paragraph beyond", () => {
-    expect(escape("- a\n  - b\n\nPara", 0)).toBe("0-1");
+  it("selects an item, then what is nested in it, and no paragraph beyond", () => {
+    expect(escape("- a\n  - b\n\nPara", 0)).toBe("0-0");
+    expect(picked(press(selecting("- a\n  - b\n\nPara", 0), "Escape"))).toEqual([0, 1]);
     expect(escape("- a\n  - b\n\nPara", 1)).toBe("1-1");
   });
 
@@ -395,8 +396,9 @@ describe("Escape and block selection over blank lines", () => {
     expect(escape("- a\n\n  more\n\nPara", 2)).toBe("0-2");
   });
 
-  it("selects a paragraph, not the list under it, when the cursor is in the paragraph's own text", () => {
-    expect(escape("Idea\n- a\n- b\n\nNext", 0)).toBe("0-2");
+  it("selects a paragraph, not the list under it, when the cursor is in the paragraph's own text, and the list with the next Escape", () => {
+    expect(escape("Idea\n- a\n- b\n\nNext", 0)).toBe("0-0");
+    expect(picked(press(selecting("Idea\n- a\n- b\n\nNext", 0), "Escape"))).toEqual([0, 2]);
   });
 
   it("selects nothing on a blank line", () => {

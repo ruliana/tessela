@@ -50,12 +50,14 @@ suite("Select mode", null, (test) => {
     assert.equal(await shown(s, "item one"), "• item one", "wider selections are drawn rendered too");
   });
 
-  test("Up and Down go to the block before and after, code blocks included, as deep as the block they began on", async (s) => {
+  test("Up and Down go to the block before and after, code blocks included, always to the deepest one", async (s) => {
     await select(s, "sel-nav", "First");
     await s.key("ArrowDown");
     assert.equal(await picked(s), "Second para continues");
     await s.key("ArrowDown");
-    assert.equal(await picked(s), "item one child two", "an item is selected with what is nested in it");
+    assert.equal(await picked(s), "item one", "a parent is selected as its own text");
+    await s.key("ArrowDown");
+    assert.equal(await picked(s), "child two", "and Down goes into its children");
     await s.key("ArrowDown");
     assert.equal(await picked(s), "item three");
     await s.key("ArrowDown");
@@ -69,17 +71,9 @@ suite("Select mode", null, (test) => {
     await s.key("ArrowUp");
     assert.equal(await picked(s), "item three");
     await s.key("ArrowUp");
-    assert.equal(await picked(s), "item one child two", "begun on a top-level paragraph, the nested item is not a stop");
-  });
-
-  test("Down goes back into the children of a parent that Up went to", async (s) => {
-    await select(s, "sel-back", "child two");
+    assert.equal(await picked(s), "child two", "Up goes to the deepest block, not to the parent with its children");
     await s.key("ArrowUp");
-    assert.equal(await picked(s), "item one child two");
-    await s.key("ArrowDown");
-    assert.equal(await picked(s), "child two", "down enters the first child, as deep as the block select mode began on");
-    await s.key("ArrowDown");
-    assert.equal(await picked(s), "item three");
+    assert.equal(await picked(s), "item one");
   });
 
   test("a code block can be entered and left with the arrows from either side", async (s) => {
@@ -92,15 +86,25 @@ suite("Select mode", null, (test) => {
     assert.equal(await picked(s), "Last end.");
   });
 
-  test("Esc still widens the selection, and the arrows then leave from the wider one", async (s) => {
-    await select(s, "sel-wide", "child two");
-    assert.equal(await picked(s), "child two");
+  test("Esc expands like Emacs: the block, with its children, the parents; Shift+Esc gives each step back", async (s) => {
+    await select(s, "sel-wide", "item one");
+    assert.equal(await picked(s), "item one", "the block alone");
     await s.key("Escape");
-    assert.equal(await picked(s), "item one child two");
+    assert.equal(await picked(s), "item one child two", "then with its children");
     await s.key("Escape");
-    assert.equal(await picked(s), "item one child two item three");
+    assert.equal(await picked(s), "item one child two item three", "then the list around it");
     await s.key("ArrowDown");
-    assert.equal(await picked(s), "```js const **x** = 1; let y = 2; ```");
+    assert.equal(await picked(s), "```js const **x** = 1; let y = 2; ```", "the arrows leave from the wider selection");
+    await s.key("ArrowUp");
+    assert.equal(await picked(s), "item three");
+    await s.key("Escape");
+    await s.key("Escape");
+    await s.key("Shift+Escape");
+    assert.equal(await picked(s), "item one child two item three", "shrinking goes back along the same steps");
+    await s.key("Shift+Escape");
+    assert.equal(await picked(s), "item three");
+    await s.key("Shift+Escape");
+    assert.equal(await picked(s), "item three", "and stops at the block it began on");
   });
 
   test("a click anywhere leaves select mode and puts the cursor there", async (s) => {
@@ -221,7 +225,7 @@ suite("Select mode", null, (test) => {
     assert.ok((await saved(s, "sel-keys")).startsWith("Second *para*\ncontinues\n\nFirst **bold** paragraph."));
     assert.equal(await picked(s), "First bold paragraph.", "still selected and drawn as Markdown after the move");
     await s.key("ArrowDown");
-    assert.equal(await picked(s), "item one child two", "and the arrows still step from it");
+    assert.equal(await picked(s), "item one", "and the arrows still step from it");
   });
 }, { rendered: true });
 
@@ -254,20 +258,18 @@ suite("Select mode, as blocks", null, (test) => {
     await s.key("Escape");
     assert.equal(await picked(s), "item one child two", "the item is the widest block in view");
     await s.key("ArrowDown");
-    assert.equal(await picked(s), "child two", "Down goes into the child, and nothing after the zoomed block is reachable");
-    await s.key("ArrowDown");
-    assert.equal(await picked(s), "child two");
-    await s.key("Escape");
+    assert.equal(await picked(s), "item one child two", "nothing after the zoomed block is reachable");
+    await s.key("ArrowUp");
     assert.equal(await picked(s), "item one child two");
     await s.key("Escape");
-    assert.equal(await s.win.locator(".cm-select-mode").count(), 0, "nothing wider in the zoom: Esc leaves select mode");
-    assert.equal(await s.selected(), "");
+    assert.equal(await picked(s), "item one child two", "nothing wider in the zoom: Esc does nothing");
+    assert.equal(await s.win.locator(".cm-select-mode").count(), 1);
   });
 
   test("Backspace removes the selected blocks, selects the next one and stays in select mode", async (s) => {
     await select(s, "sel-backspace", "Second");
     await s.key("Backspace");
-    assert.equal(await picked(s), "item one child two", "the next block is selected");
+    assert.equal(await picked(s), "item one", "the next block is selected");
     assert.equal(await s.win.locator(".cm-select-mode").count(), 1);
     assert.equal(await saved(s, "sel-backspace"), PAGE.replace("Second *para*\ncontinues\n\n", "").replace(/^# Title\n\n/, ""));
     await select(s, "sel-delete-last", "Last");
@@ -276,19 +278,18 @@ suite("Select mode, as blocks", null, (test) => {
     assert.equal(await saved(s, "sel-delete-last"), PAGE.replace("\n\nLast end.", "").replace(/^# Title\n\n/, ""));
   });
 
-  test("focus mode does not take Esc first: the block is selected, and focus mode ends with the page selected", async (s) => {
+  test("focus mode does not take Esc: it selects and widens, and never leaves focus mode, however often it is pressed", async (s) => {
     await s.openWith("sel-focus", PAGE);
     await s.win.click(".cm-line:has-text('Second')");
     await s.key("Control+.");
     await s.win.waitForFunction(() => document.querySelector(".shell")?.dataset.focus === "1");
     await s.key("Escape");
     assert.equal(await picked(s), "Second para continues", "the first Esc selects the block");
-    assert.equal(await mode(s), "1");
-    for (let i = 0; i < 12 && (await s.win.locator(".cm-select-mode").count()) > 0 && (await mode(s)) === "1"; i++) {
-      await s.key("Escape");
-      if ((await mode(s)) === "1") assert.equal(await s.win.locator(".cm-select-mode").count(), 1);
-    }
-    assert.equal(await mode(s), "0", "with nothing left to widen, Esc leaves focus mode");
+    for (let i = 0; i < 12; i++) await s.key("Escape");
+    assert.equal(await mode(s), "1", "Esc never leaves focus mode");
+    assert.equal(await s.win.locator(".cm-select-mode").count(), 1, "the page is selected");
+    await s.key("Control+.");
+    await s.win.waitForFunction(() => document.querySelector(".shell")?.dataset.focus === "0");
   });
 
   test("every selected line, and a selected table, are drawn by the same class", async (s) => {

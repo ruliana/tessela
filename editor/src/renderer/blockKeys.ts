@@ -3,25 +3,26 @@
 // state machine: a function of the state and the key that answers a transaction, or says the key is not
 // taken. The wiring below is only a keymap that asks it. A key that is not in the table, in either mode,
 // leaves select mode if it moves the selection or changes the text (that is the rule in selectMode.ts), so
-// every way out is listed here: Enter, Shift+Enter, Space, Left, Right, a character, Backspace's and Delete's last block,
-// Escape with nothing left to widen. The logic of the edits is in shared/blocks.ts (Tab, Shift+Tab,
+// every way out is listed here: Enter, Shift+Enter, Space, Left, Right, a character, Backspace's and Delete's last block.
+// The logic of the edits is in shared/blocks.ts (Tab, Shift+Tab,
 // Alt+Up/Down) and of the selection in shared/blockSelection.ts; both read the page model.
 //
 // Escape is resolved here, in this order: a menu or popup that is open takes it first (they bind it above
-// this keymap), then the block selection widens (the block, its parent, the section, the page), and only
-// when there is nothing left to widen is focus mode left, through `leaveFocus`.
+// this keymap), then the block selection widens (the block, what it owns, its parent, the section, the
+// page), and Shift+Escape gives a step back. With nothing left to widen it does nothing: it never leaves
+// focus mode, which has a toggle of its own.
 
-import { ChangeSet, type EditorState, type Extension, Facet, Prec, type TransactionSpec } from "@codemirror/state";
+import { ChangeSet, type EditorState, type Extension, Prec, type TransactionSpec } from "@codemirror/state";
 import { EditorView, type KeyBinding, keymap } from "@codemirror/view";
 
 import {
   type BlockSelection,
-  enterBlock,
   extendBlock,
   makeSelection,
   membersOf,
   selectedLines,
   selectedSpan,
+  shrinkBlock,
   stepBlock,
   removalRange,
   widenBlock,
@@ -33,18 +34,13 @@ import type { Help } from "../shared/keys";
 import type { PageModel, PageNode } from "../shared/pageModel";
 import { parsePage } from "../shared/pageText";
 import { pageModel } from "./pageModelField";
-import { blockSelection, isSelecting, selectAtSpec, selectModeState, selectionSpec, visibleIn } from "./selectMode";
-
-/** Asked when Escape has nothing left to widen: leaves focus mode and says it did. */
-export const leaveFocus = Facet.define<() => boolean>();
+import { type Target, blockSelection, isSelecting, selectAtSpec, selectModeState, selectionSpec, visibleIn } from "./selectMode";
 
 /** The key is taken, and nothing happens: it must not move the cursor either. */
 export const STAY: unique symbol = Symbol("stay");
-/** Escape found nothing to widen: the next stop is focus mode. */
-export const LEAVE: unique symbol = Symbol("leave");
 
 /** What a key does: a transaction, nothing (STAY), or the key is not taken (null). */
-export type Reply = TransactionSpec | typeof STAY | typeof LEAVE | null;
+export type Reply = TransactionSpec | typeof STAY | null;
 export type Action = (state: EditorState) => Reply;
 
 // ---- edits as transactions ---------------------------------------------------------------------
@@ -65,7 +61,7 @@ const startOffset = (state: EditorState, n: { startLine: number }): number => st
 function afterChange(
   state: EditorState,
   edit: BlockEdit,
-  targets: { anchor: number; head: number; heading?: boolean; depth?: number } | null,
+  targets: Target | null,
   fallback: number,
 ): TransactionSpec {
   const doc = edit.changes.apply(state.doc);
@@ -88,34 +84,45 @@ function blockEdit(op: (model: PageModel, sel: Sel) => BlockEdit | null): Action
       if (edit.changes.empty) return STAY;
       // The same blocks, wherever their text went.
       const at = (n: { startLine: number }) => follow(edit, startOffset(state, n));
-      return afterChange(state, edit, { anchor: at(blocks.anchor), head: at(blocks.head), heading: blocks.heading, depth: blocks.depth }, head);
+      return afterChange(state, edit, { anchor: at(blocks.anchor), head: at(blocks.head), own: blocks.own, focus: at(blocks.focus) }, head);
     }
     const selection = { anchor: follow(edit, anchor), head: follow(edit, head) };
     return edit.changes.empty ? { selection } : { ...editSpec(edit), selection, userEvent: "input" };
   };
 }
 
-/** Escape: select the block at the cursor, and each time the one around it; at the end, on to focus mode. */
+/**
+ * Escape: select the block at the cursor as its own text, then with what it owns, then the one around it each
+ * time. With nothing wider it does nothing (it is not taken, while editing in a gap between blocks).
+ */
 const escape: Action = (state) => {
   const model = state.field(pageModel);
   const blocks = state.field(blockSelection, false);
   const { from, to } = state.selection.main;
-  const next = widenBlock(model, blocks ? selectedSpan(model, blocks) : { from, to }, visibleIn(state), blocks?.depth);
-  return next ? selectionSpec(state, next) : LEAVE;
+  const next = widenBlock(model, blocks ? selectedSpan(model, blocks) : { from, to }, visibleIn(state), blocks?.focus);
+  if (next) return selectionSpec(state, next);
+  return blocks ? STAY : null;
+};
+
+/** Shift+Escape in select mode: the selection Escape widened from, one step back. */
+const shrink: Action = (state) => {
+  const blocks = state.field(blockSelection, false);
+  if (!blocks) return null;
+  const next = shrinkBlock(state.field(pageModel), blocks, visibleIn(state));
+  return next ? selectionSpec(state, next) : STAY;
 };
 
 /**
- * Up and Down in select mode: the block before or after, in reading order, as far as it is shown and not
- * nested deeper than the block select mode began on. Down on a block with children goes into the first
- * of them, which is the way back after Up (or Escape) took the selection out to a parent.
+ * Up and Down in select mode: the block before or after, in reading order, as far as it is shown, as deep
+ * as it goes. A block is selected as its own text, so Down on a parent goes into its first child, and Up
+ * goes to the last block above, never the parent with its children.
  */
 const step =
   (dir: "up" | "down"): Action =>
   (state) => {
     const blocks = state.field(blockSelection, false);
     if (!blocks) return null;
-    const visible = visibleIn(state);
-    const next = (dir === "down" && enterBlock(blocks, visible)) || stepBlock(state.field(pageModel), blocks, dir, visible);
+    const next = stepBlock(state.field(pageModel), blocks, dir, visibleIn(state));
     return next ? selectionSpec(state, next) : STAY;
   };
 
@@ -163,7 +170,7 @@ function removing(state: EditorState, blocks: BlockSelection): TransactionSpec {
     ? (() => {
         // The block that is left to select: where its first line goes, which is where it was when it lies before the cut.
         const at = changes.mapPos(startOffset(state, target.anchor), 1);
-        return afterChange(state, { changes, moves: [] }, { anchor: at, head: at, heading: target.heading, depth: target.depth }, range.from);
+        return afterChange(state, { changes, moves: [] }, { anchor: at, head: at, own: target.own, focus: at }, range.from);
       })()
     : { changes, selection: { anchor: Math.min(range.from, changes.newLength) } };
   return { ...spec, userEvent: "delete" };
@@ -195,7 +202,7 @@ const duplicate: Action = (state) => {
   const changes = ChangeSet.of([{ from: end, insert: sep + state.sliceDoc(from, end) }], state.doc.length);
   // The copy starts after the separator, and each block of it is as far into it as the original is into its text.
   const at = (n: { startLine: number }) => end + sep.length + startOffset(state, n) - from;
-  return afterChange(state, { changes, moves: [] }, { anchor: at(blocks.anchor), head: at(blocks.head), heading: blocks.heading, depth: blocks.depth }, state.selection.main.head);
+  return afterChange(state, { changes, moves: [] }, { anchor: at(blocks.anchor), head: at(blocks.head), own: blocks.own, focus: at(blocks.focus) }, state.selection.main.head);
 };
 
 /** Ctrl+Enter in select mode: ticks or unticks the selected items (a plain item becomes a task). */
@@ -212,7 +219,7 @@ const tick: Action = (state) => {
   const changes = ChangeSet.of(edits, state.doc.length);
   // Only the text of the lines changes: the blocks start where they started.
   const at = (n: { startLine: number }) => changes.mapPos(startOffset(state, n), -1);
-  return afterChange(state, { changes, moves: [] }, { anchor: at(blocks.anchor), head: at(blocks.head), heading: blocks.heading, depth: blocks.depth }, state.selection.main.head);
+  return afterChange(state, { changes, moves: [] }, { anchor: at(blocks.anchor), head: at(blocks.head), own: blocks.own, focus: at(blocks.focus) }, state.selection.main.head);
 };
 
 /** A character typed in select mode goes to the start of the blocks, and never replaces them. */
@@ -240,6 +247,7 @@ export function extendTo(state: EditorState, pos: number): TransactionSpec | nul
 
 export const KEYS = [
   "Escape",
+  "Shift-Escape",
   "ArrowUp",
   "ArrowDown",
   "Shift-ArrowUp",
@@ -263,6 +271,7 @@ export type Key = (typeof KEYS)[number];
 /** What each key does while editing (the text, or the block at the cursor) and in select mode. A key with no action in a mode is CodeMirror's. */
 const TABLE: Record<Key, { editing?: Action; selecting?: Action }> = {
   Escape: { editing: escape, selecting: escape },
+  "Shift-Escape": { selecting: shrink },
   ArrowUp: { selecting: step("up") },
   ArrowDown: { selecting: step("down") },
   "Shift-ArrowUp": { selecting: extend("up") },
@@ -287,9 +296,10 @@ const TABLE: Record<Key, { editing?: Action; selecting?: Action }> = {
  * compile, so a new key cannot be added without saying what it does.
  */
 const HELP: Record<Key, Help> = {
-  Escape: { editing: "Select the block", selecting: "Select more: the parent, the section, the page" },
-  ArrowUp: { selecting: "Select the block above" },
-  ArrowDown: { selecting: "Select the block below, or the first block inside" },
+  Escape: { editing: "Select the block", selecting: "Select more: the children, then the parent, the section, the page" },
+  "Shift-Escape": { selecting: "Select less: give back the last Esc" },
+  ArrowUp: { selecting: "Select the deepest block above" },
+  ArrowDown: { selecting: "Select the block below, or the first child" },
   "Shift-ArrowUp": { selecting: "Add the block above, or give one back" },
   "Shift-ArrowDown": { selecting: "Add the block below, or give one back" },
   Enter: { selecting: "Edit at the end of the blocks" },
@@ -316,16 +326,6 @@ export function respond(state: EditorState, key: Key): Reply {
 
 // ---- the keymap ------------------------------------------------------------------------------
 
-/** Escape had nothing to widen: focus mode, if it is on; else select mode ends, with the cursor at the start of the blocks. */
-function leave(view: EditorView): boolean {
-  if (view.state.facet(leaveFocus).some((f) => f())) return true;
-  const blocks = view.state.field(blockSelection, false);
-  if (!blocks) return false;
-  const { from } = selectedSpan(view.state.field(pageModel), blocks);
-  view.dispatch({ selection: { anchor: from }, scrollIntoView: true });
-  return true;
-}
-
 function binding(key: Key): KeyBinding {
   const help = Object.fromEntries(Object.entries(HELP[key]).map(([context, label]) => [context, { label, group: "Blocks" }]));
   return {
@@ -334,7 +334,6 @@ function binding(key: Key): KeyBinding {
     run(view: EditorView): boolean {
       const reply = respond(view.state, key);
       if (reply === null) return false;
-      if (reply === LEAVE) return leave(view);
       if (reply !== STAY) view.dispatch(reply);
       return true;
     },
