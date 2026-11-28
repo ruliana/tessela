@@ -6,10 +6,10 @@ import { foldedRanges } from "@codemirror/language";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { KEYS, type Key, LEAVE, STAY, respond, typed } from "../src/renderer/blockKeys";
+import { KEYS, type Key, STAY, respond, typed } from "../src/renderer/blockKeys";
 import { pageModel } from "../src/renderer/pageModelField";
 import { blockSelection, visibleIn } from "../src/renderer/selectMode";
-import { membersOf, nesting, selectable, selectedLines } from "../src/shared/blockSelection";
+import { hasOwn, membersOf, selectable, selectedLines, showsOwn } from "../src/shared/blockSelection";
 import { foldables, zoomAt } from "../src/shared/folds";
 import { lines, outline, runs } from "./support/props";
 import { type Setup, pageState } from "./support/selecting";
@@ -59,7 +59,7 @@ function apply(state: EditorState, step: Step): { state: EditorState; taken: boo
   }
   const reply = respond(state, step);
   if (reply === null) return { state, taken: false };
-  if (reply === STAY || reply === LEAVE) return { state, taken: true };
+  if (reply === STAY) return { state, taken: true };
   return { state: state.update(reply).state, taken: true };
 }
 
@@ -77,7 +77,12 @@ function check(state: EditorState): void {
   const members = membersOf(sel);
   expect(members.length).toBeGreaterThan(0);
   for (const n of members) expect(selectable(n)).toBe(true);
-  expect(sel.heading && (members.length !== 1 || members[0]!.kind !== "section")).toBe(false);
+  // A block selected as its own text is alone, has blocks it owns, and its focus is a block of this page.
+  if (sel.own) {
+    expect(members).toHaveLength(1);
+    expect(hasOwn(members[0]!)).toBe(true);
+  }
+  expect(sel.focus.model).toBe(model);
   // The text selection is exactly the lines of those blocks.
   const [first, last] = selectedLines(sel);
   const { from, to } = state.selection.main;
@@ -138,19 +143,78 @@ describe("select mode on any page, with any keys", () => {
     );
   });
 
-  it("walks with Up and Down never deeper than the block it began on", () => {
+  it("walks with Down through every block that is shown, one at a time, each as its own text", () => {
     fc.assert(
-      fc.property(scene, fc.array(fc.constantFrom<Step>("Escape", "ArrowUp", "ArrowDown"), { maxLength: 12 }), ({ text, setup }, keys) => {
+      fc.property(scene, ({ text, setup }) => {
         let state = apply(pageState(text, setup), "Escape").state;
-        const began = state.field(blockSelection);
-        if (!began) return;
+        const first = state.field(blockSelection);
+        if (!first) return;
+        const model = state.field(pageModel);
+        const visible = visibleIn(state);
+        const [, last] = selectedLines(first);
+        const expected = [...new Set(model.nodes.filter((n) => selectable(n) && visible(n) && n.startLine - 1 > last).map((n) => n.startLine))];
+        const seen: number[] = [];
+        for (let i = 0; i <= expected.length; i++) {
+          const next = apply(state, "ArrowDown").state;
+          if (next === state) break;
+          state = next;
+          const sel = state.field(blockSelection)!;
+          seen.push(sel.head.startLine);
+          // One block, and the children that are shown are not in it.
+          expect(sel.anchor).toBe(sel.head);
+          expect(sel.own, `${sel.head} in\n${text}`).toBe(showsOwn(sel.head, visible));
+        }
+        expect(seen, text).toEqual(expected);
+      }),
+      runs(300),
+    );
+  });
+
+  it("walks with Up to the deepest block before the selection, and never takes in children that are shown", () => {
+    fc.assert(
+      fc.property(scene, fc.array(fc.constantFrom<Step>("Escape", "ArrowUp"), { maxLength: 10 }), ({ text, setup }, keys) => {
+        let state = apply(pageState(text, setup), "Escape").state;
         for (const key of keys) {
+          const before = state.field(blockSelection);
+          const model = state.field(pageModel);
+          const visible = visibleIn(state);
           state = apply(state, key).state;
           const sel = state.field(blockSelection);
-          if (sel) for (const n of membersOf(sel)) expect(nesting(n), `${n} in\n${text}`).toBeLessThanOrEqual(began.depth);
+          if (key !== "ArrowUp" || !before || !sel || sel === before) continue;
+          const [first] = selectedLines(before);
+          // The last block that starts before the selection and is shown.
+          const prev = model.nodes.filter((n) => selectable(n) && visible(n) && n.startLine - 1 < first).at(-1);
+          expect(sel.head, text).toBe(prev);
+          expect(sel.own).toBe(showsOwn(sel.head, visible));
         }
       }),
       runs(300),
+    );
+  });
+
+  it("Shift+Escape gives back, one step at a time, what Escape took in", () => {
+    fc.assert(
+      fc.property(scene, fc.integer({ min: 1, max: 8 }), ({ text, setup }, presses) => {
+        let state = apply(pageState(text, setup), "Escape").state;
+        const shape = (s: EditorState) => {
+          const sel = s.field(blockSelection);
+          return sel ? [...selectedLines(sel), sel.own] : null;
+        };
+        const trail = [shape(state)];
+        const states = [state];
+        for (let i = 0; i < presses; i++) {
+          const next = apply(state, "Escape").state;
+          if (next === state) break;
+          state = next;
+          trail.push(shape(state));
+          states.push(state);
+        }
+        for (let i = states.length - 1; i > 0; i--) {
+          state = apply(state, "Shift-Escape").state;
+          expect(shape(state), `${i} in\n${text}`).toEqual(trail[i - 1]);
+        }
+      }),
+      runs(400),
     );
   });
 

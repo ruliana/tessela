@@ -42,8 +42,6 @@ export interface CardDeps {
   properties?: () => PropertiesOverride | undefined;
   /** The page was loaded into the card. */
   onOpened?: (path: string) => void;
-  /** Escape had nothing left to widen: leaves focus mode when it is on, and says whether it did. */
-  onLeaveFocus?: () => boolean;
   /** Blocks of this page were selected, or no longer are. */
   onSelectMode?: (path: string, on: boolean) => void;
   /** Whether focus mode dims all but the current sentence. */
@@ -163,7 +161,6 @@ export function createCard(path: string, deps: CardDeps, opts: { compact?: boole
     pageName: () => pageId(path).split("/").pop() ?? "",
     livePreview: deps.livePreview(),
     onTogglePreview: deps.onTogglePreview,
-    ...(deps.onLeaveFocus ? { onLeaveFocus: deps.onLeaveFocus } : {}),
     ...(deps.typewriter ? { typewriter: deps.typewriter } : {}),
     ...(deps.sentenceFocus ? { sentenceFocus: deps.sentenceFocus } : {}),
     ...(deps.onSelectMode ? { onSelectMode: (on: boolean) => deps.onSelectMode?.(path, on) } : {}),

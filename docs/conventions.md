@@ -633,9 +633,10 @@ note's handle. Without Jev configured it does nothing.
 | Tab                           | Paragraph becomes a list item; an item nests under the one before it   |
 | Shift+Tab                     | Nested item moves out; a top-level item becomes a paragraph again      |
 | Alt+Up / Alt+Down             | Move the block, with what it owns (a heading takes its section), past its neighbour |
-| Esc, then Esc again           | Select the block at the cursor, then the one around it each time: parent item, list, section, the whole page (the page is its blocks, not its front matter). A zoom is a limit: nothing outside it is selected. When nothing is left to widen, Esc leaves focus mode |
-| Up / Down (select mode)       | Select the block before or after, in reading order, among the blocks that are shown: code blocks, quotes and tables are blocks too, a heading is its own line, and what a fold hides or a zoom leaves out is skipped. The walk goes as deep as the block select mode began on: nested blocks deeper than that are left with their parent, and Down on a parent (after Up or Esc went out to it) goes into its first child. Esc up the parents never changes the depth |
-| Shift+Up / Shift+Down (select mode) | Take in the next block in that direction (a list at the top of a page or a section in one step); from a heading's line, its section first; past the last (or first) block of an item, the item itself; with the selection taken in the other direction, give a block back |
+| Esc, then Esc again           | Select the block at the cursor, then (if it owns any) the block with its children, then the one around it each time: parent item, list, section, the whole page (the page is its blocks, not its front matter). Like expand-region in Emacs: a block with no children has one step. A zoom is a limit: nothing outside it is selected. With nothing left to widen Esc does nothing; it never leaves focus mode |
+| Shift+Esc (select mode)       | Give back one step of what Esc took in, as far as the block Esc began on (the block the cursor was in, or the one Up or Down last stopped at) |
+| Up / Down (select mode)       | Select the block before or after, in reading order, among the blocks that are shown, always the deepest one: code blocks, quotes and tables are blocks too, a heading is its own line, and what a fold hides or a zoom leaves out is skipped. A block is selected as its own text, without the blocks nested in it (Esc takes them in): Down on a parent goes into its first child, and Up goes to the last block above and never selects it with all its children |
+| Shift+Up / Shift+Down (select mode) | Take in the next block in that direction (a list at the top of a page or a section in one step); from a block that is its own text, what it owns first; past the last (or first) block of an item, the item itself; with the selection taken in the other direction, give a block back |
 | Shift+click (select mode)     | Take in everything from the selection to the block clicked |
 | Enter (select mode)           | Edit, with the cursor at the end of the selected blocks (nothing is added) |
 | Shift+Enter                   | Open a line above the cursor (above the first selected block in select mode) and edit it: another item above an item, a blank-line-separated paragraph above the first line of a block, a plain line inside one |
@@ -649,7 +650,7 @@ note's handle. Without Jev configured it does nothing.
 | Ctrl+Enter (select mode)      | Tick or untick every selected item (a plain item becomes a task)       |
 | Ctrl+Up / Ctrl+Down           | Fold, or open, the block at the cursor (in select mode, the selected blocks); pressed again, the block around it |
 | Ctrl+Alt+Right / Left         | Zoom in on the block at the cursor, or back out one level              |
-| Ctrl+.                        | Focus mode: hide the panels and dim all but the block the cursor is in (Esc with nothing left to widen leaves it) |
+| Ctrl+.                        | Focus mode: hide the panels and dim all but the block the cursor is in (only this key, or its button, leaves it; Esc never does) |
 | Ctrl+Shift+.                  | Switch focus mode between the block and the sentence (a paragraph or item's own text, cut at `.` `!` `?`), turning it on when it was off |
 | Ctrl+B, Ctrl+I, Ctrl+E        | Bold, italic, code (the word at the cursor when nothing is selected)   |
 | Ctrl+Shift+X                  | Strikethrough                                                         |
@@ -663,11 +664,12 @@ note's handle. Without Jev configured it does nothing.
 | Ctrl+H, Ctrl+Shift+H          | Find and replace in the page                                          |
 
 Esc leaves the cursor in *select mode*: whole blocks are selected (a run of neighbours under one
-parent, each with what it owns), they are drawn as Markdown, like the blocks without the cursor, and
-the keys above act on blocks. The only ways back to editing are Enter, Shift+Enter, Space, Left, Right, typing a
-character, removing the last block, Esc with nothing left to widen (when focus mode is off), and
-anything that moves the selection or changes the text on its own, a click above all. Esc is taken in
-this order: a menu or popup that is open, then widening the selection, then leaving focus mode.
+parent; a block alone is its own text first, and each one with what it owns once Esc takes that in), they
+are drawn as Markdown, like the blocks without the cursor, and the keys above act on what is selected. The
+only ways back to editing are Enter, Shift+Enter, Space, Left, Right, typing a character, removing the last
+block, and anything that moves the selection or changes the text on its own, a click above all. Esc is
+taken in this order: a menu or popup that is open, then widening the selection; with nothing to widen it
+does nothing.
 
 Fold and zoom change what the editor shows, never the page. A heading folds its section (up
 to the next heading as high or higher), a list item folds what is nested in it and its wrapped

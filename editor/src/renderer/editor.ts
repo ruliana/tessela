@@ -31,7 +31,7 @@ import { dayAt } from "../shared/dates";
 import type { PropertiesOverride } from "../shared/mods";
 import { journalDest } from "../shared/pages";
 import { smartLink } from "../shared/smartLink";
-import { blockKeymap, leaveFocus } from "./blockKeys";
+import { blockKeymap } from "./blockKeys";
 import { isSelecting } from "./selectMode";
 import { inCode, queryableMarks, refreshDecorations } from "./decorations";
 import { findBox } from "./findPanel";
@@ -73,8 +73,6 @@ export interface EditorOptions {
   properties?: () => PropertiesOverride | undefined;
   /** The path of the page the editor shows. */
   pagePath?: () => string;
-  /** Escape has nothing left to widen: leave focus mode if it is on, and say whether it was. */
-  onLeaveFocus?: () => boolean;
   /** Blocks were selected (select mode began) or the selection ended. */
   onSelectMode?: (on: boolean) => void;
   /** Whether focus mode dims all but the current sentence (asked at every change; `refresh()` asks again). Off when absent. */
@@ -302,7 +300,6 @@ export function createEditor(parent: HTMLElement, opts: EditorOptions): EditorHa
         typewriter(opts.typewriter ?? (() => true)),
         preview.of(previewOn ? previewExtension() : []),
         blockKeymap,
-        opts.onLeaveFocus ? leaveFocus.of(opts.onLeaveFocus) : [],
         formatting,
         pasting(),
         // What mods add comes before the defaults below, so their keys win over them.

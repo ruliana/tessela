@@ -4,7 +4,7 @@
 import { codeFolding, foldEffect } from "@codemirror/language";
 import { EditorSelection, EditorState, type Extension } from "@codemirror/state";
 
-import { type Key, LEAVE, STAY, respond } from "../../src/renderer/blockKeys";
+import { type Key, STAY, respond } from "../../src/renderer/blockKeys";
 import { pageLanguage } from "../../src/renderer/pageModelField";
 import { type HiddenLines, blockSelection, hiddenLines, selectModeState, selectedBlocks } from "../../src/renderer/selectMode";
 import { selectedLines } from "../../src/shared/blockSelection";
@@ -51,7 +51,7 @@ export function press(state: EditorState, ...keys: Key[]): EditorState {
   let now = state;
   for (const key of keys) {
     const reply = respond(now, key);
-    if (reply === null || reply === STAY || reply === LEAVE) continue;
+    if (reply === null || reply === STAY) continue;
     now = now.update(reply).state;
   }
   return now;

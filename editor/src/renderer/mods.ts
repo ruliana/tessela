@@ -133,8 +133,9 @@ export interface ModContext {
    *   focus, the mode or the preview changed): decorations are made again when it is true, or the text changed.
    *
    * Select mode (blocks selected as blocks) is a value in the state, not a CSS class:
-   * - `selectedBlocks(state)`: the selected blocks as nodes of `ctx.page(state)`, in page order (a selected
-   *   block includes the blocks it owns), or none while the person is editing.
+   * - `selectedBlocks(state)`: the selected blocks as nodes of `ctx.page(state)`, in page order, or none
+   *   while the person is editing. A selected block includes the blocks it owns, except one that was moved
+   *   to with Up or Down (or first selected with Esc) while it owns some: its children are not selected yet.
    * - `isSelected(state, range)`: `range` lies in the selected blocks: a widget that stands in for a block
    *   wears the class `cm-block-selected` then (the editor draws the lines of the blocks itself).
    * - `selectBlocks(state, anchor, head?)`: the part of a transaction that selects the run of blocks from
