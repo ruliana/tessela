@@ -104,6 +104,19 @@ suite("Typewriter scrolling switched off", bundle, (test) => {
   });
 }, { settings: { editor: { typewriter: false } } });
 
+suite("Typewriter scrolling with another line", bundle, (test) => {
+  test("editor.typewriterLine in settings.json says where the line sits: 0.5 is the middle of the window", async (s) => {
+    await s.open("long");
+    await goTo(s, 30);
+    await s.win.waitForFunction(() => {
+      const a = document.querySelector(".stack").getBoundingClientRect();
+      return Math.abs((document.querySelector(".cm-cursor").getBoundingClientRect().top - a.top) / a.height - 0.5) < 0.04;
+    });
+    await frameDrawn(s);
+    assert.ok(Math.abs((await cursorFraction(s)) - 0.5) < 0.04, `the cursor is at ${await cursorFraction(s)} of the window`);
+  });
+}, { settings: { editor: { typewriterLine: 0.5 } } });
+
 // Words that are finished stay where they are while the next ones are typed. A row that is full to
 // within a pixel flips between "fits" and "wraps" if anything splits its text into different pieces
 // as the cursor moves (the dimming of sentence focus did), and a word jumps across the window.

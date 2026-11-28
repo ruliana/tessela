@@ -589,6 +589,8 @@ ratio from the bottom (about 62% of the way down). In select mode the selected b
 their start instead: on that line, or higher when their end would fall out of the window. A click or a
 drag never moves the text. It is on by default and the config
 folder's `settings.json` turns it off: `{"editor": {"typewriter": false}}` (read when the window loads).
+`{"editor": {"typewriterLine": 0.5}}` moves the line to a fraction of the window's height from its top
+(0.1 to 0.9; 0.618 is the default, 0.5 the middle).
 
 ### Surfacing notes while you write (Jev)
 

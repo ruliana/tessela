@@ -1,8 +1,16 @@
 // Typewriter scrolling: where the window should scroll to, so that the line the cursor is on
 // stays at the golden ratio from the bottom (a little over three fifths of the way down) while writing.
 
-/** How far down the window the cursor's line is kept: 1/φ, so 38.2% of the window is below it. */
-export const TYPEWRITER_FRACTION = (Math.sqrt(5) - 1) / 2;
+import { DEFAULT_TYPEWRITER_LINE, TYPEWRITER_LINE_RANGE } from "./settings";
+
+/** How far down the window the cursor's line is kept unless settings.json says otherwise: 1/φ, so 38.2% of the window is below it. */
+export const TYPEWRITER_FRACTION = DEFAULT_TYPEWRITER_LINE;
+
+/** The `editor.typewriterLine` setting as a fraction of the window: a number is kept between 0.1 and 0.9, anything else is the default. */
+export function typewriterLine(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return TYPEWRITER_FRACTION;
+  return Math.min(TYPEWRITER_LINE_RANGE.max, Math.max(TYPEWRITER_LINE_RANGE.min, value));
+}
 
 /** Pixels kept free above and below a selected block that is brought into view. */
 export const SELECTION_MARGIN = 16;

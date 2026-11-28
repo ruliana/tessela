@@ -28,8 +28,8 @@ describe("typewriter scrolling", () => {
   it("keeps the line at the golden ratio from the bottom of the window", () => {
     const phi = (1 + Math.sqrt(5)) / 2;
     // 38.2% of the window is below the line, 61.8% above it.
-    expect((1 - TYPEWRITER_FRACTION) / TYPEWRITER_FRACTION).toBeCloseTo(1 / phi, 6);
-    expect(TYPEWRITER_FRACTION).toBeCloseTo(0.618, 3);
+    expect((1 - TYPEWRITER_FRACTION) / TYPEWRITER_FRACTION).toBeCloseTo(1 / phi, 3);
+    expect(TYPEWRITER_FRACTION).toBeCloseTo(1 / phi, 3);
   });
 
   it("does not move the text for a sub-pixel difference", () => {

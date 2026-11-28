@@ -34,6 +34,12 @@ export function write(bundle, path, text) {
   writeFileSync(join(bundle, path), text);
 }
 
+/** The settings.json of a config folder, which is JSON with comments (and the Mods panel keeps the comments the first start wrote). */
+export function readSettings(folder) {
+  const text = readFileSync(join(folder, "settings.json"), "utf8").replace(/^\s*\/\/.*$/gm, "").replace(/,(\s*[}\]])/g, "$1");
+  return JSON.parse(text);
+}
+
 export function read(bundle, path) {
   return readFileSync(join(bundle, path), "utf8");
 }
@@ -48,15 +54,15 @@ export async function launch(bundle, { rendered = false, mods = {}, args = [], s
   const packaged = process.env.E2E_PACKAGED;
   // A fresh profile, so nothing a window remembers (the look, the rendering) leaks between suites.
   const profile = mkdtempSync(join(tmpdir(), "tessela-profile-"));
-  // The profile is also the config folder, so mods are installed by writing mods/<id>/main.js into it.
+  // The profile is also the config folder (TESSELA_CONFIG, below), so mods are installed by writing mods/<id>/main.js into it.
   for (const [id, source] of Object.entries(mods)) write(profile, `mods/${id}/main.js`, source);
   if (settings) write(profile, "settings.json", JSON.stringify(settings));
   if (!packaged) process.env.TESSELA_BIN ??= resolve(root, "../target/debug/tessela");
   else delete process.env.TESSELA_BIN;
   const app = await electron.launch(
     packaged
-      ? { executablePath: resolve(root, packaged), args: ["--no-sandbox", `--user-data-dir=${profile}`, `--bundle=${bundle}`, ...args], env: { ...process.env, ...env } }
-      : { args: [root, "--no-sandbox", `--user-data-dir=${profile}`, `--bundle=${bundle}`, ...args], env: { ...process.env, ...env } },
+      ? { executablePath: resolve(root, packaged), args: ["--no-sandbox", `--user-data-dir=${profile}`, `--bundle=${bundle}`, ...args], env: { ...process.env, TESSELA_CONFIG: profile, ...env } }
+      : { args: [root, "--no-sandbox", `--user-data-dir=${profile}`, `--bundle=${bundle}`, ...args], env: { ...process.env, TESSELA_CONFIG: profile, ...env } },
   );
   const win = await app.firstWindow();
   await win.waitForSelector(".cm-content");
