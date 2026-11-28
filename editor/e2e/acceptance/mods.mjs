@@ -106,6 +106,9 @@ suite("Mods in the config folder", files, (test) => {
 
   test("a mod asks the editor's reveal policy and reads the page model, with ctx.editor and ctx.page", async (s) => {
     await s.open("alpha");
+    // `open` leaves the cursor at the very end, on the empty line after the last newline, which the page
+    // holds in no block: one key to the left puts it in the paragraph.
+    await s.key("ArrowLeft");
     await s.key("Control+Alt+r");
     const r = JSON.parse(await s.win.evaluate(() => document.body.dataset.modReveal));
     assert.equal(r.here, true, "the cursor is in a range that holds it");
