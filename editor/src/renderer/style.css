@@ -271,8 +271,6 @@ h2 { margin: 14px 0 6px; font-size: 11px; font-weight: 500; letter-spacing: 0.09
 @media (prefers-reduced-motion: reduce) { .cm-mk { animation: none; } }
 .cm-mk-hang { --gap: 0px; --after: 0; --off: calc(var(--gap) + var(--after) * 1ch); display: inline-block; width: calc(var(--n) * 1ch); margin: 0 var(--off) 0 calc(-1 * (var(--n) * 1ch + var(--off))); font: 400 12px var(--mono); text-align: right; white-space: pre; text-decoration: none; letter-spacing: 0; }
 .cm-mk-quote { --gap: 15px; }
-/* The address of a link is typed under the row of the link, out of the line, so that what follows the link does not move or wrap anew. */
-.cm-mk-addr { position: absolute; left: 24px; z-index: 2; margin-top: 1.9em; width: max-content; max-width: calc(100% - 52px); padding: 1px 6px; font: 400 12px/1.5 var(--mono); white-space: pre-wrap; word-break: break-all; background: var(--panel); border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 2px 6px rgb(0 0 0 / 0.08); }
 .cm-mk-slot { display: inline-block; text-align: center; }
 .cm-mk-bullet { width: var(--slot-w); }
 .cm-mk-box { width: var(--box-w); }
