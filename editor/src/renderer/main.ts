@@ -912,8 +912,12 @@ async function showPage(path: string, line?: number): Promise<void> {
   const card = createCard(path, cardDeps());
   cards = [card];
   active = card;
-  stackEl.replaceChildren(card.root);
   await card.load();
+  // The card is shown, and given the keyboard, in one step once its page is read: a card on screen
+  // before that would announce a page whose editor takes the focus a moment later, from whatever the
+  // writer started doing in between (a search typed right after the title came up went into the page).
+  if (cards[0] !== card) return; // another page was asked for while this one was read
+  stackEl.replaceChildren(card.root);
   renderStrip();
   card.focus(line);
   renderLists();
