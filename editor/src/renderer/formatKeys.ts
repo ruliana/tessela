@@ -47,11 +47,11 @@ export const formatting: Extension = [
   EditorState.languageData.of(() => [{ closeBrackets: { brackets: ["(", "[", "{", '"', "`"] } }]),
   Prec.highest(
     keymap.of([
-      { key: "Mod-b", run: mark("**") },
-      { key: "Mod-i", run: mark("*") },
-      { key: "Mod-e", run: mark("`") },
-      { key: "Mod-Shift-x", run: mark("~~") },
-      { key: "Mod-Enter", run: tick },
+      { key: "Mod-b", run: mark("**"), help: { editing: { label: "Bold", group: "Format" } } },
+      { key: "Mod-i", run: mark("*"), help: { editing: { label: "Italic", group: "Format" } } },
+      { key: "Mod-e", run: mark("`"), help: { editing: { label: "Code", group: "Format" } } },
+      { key: "Mod-Shift-x", run: mark("~~"), help: { editing: { label: "Strikethrough", group: "Format" } } },
+      { key: "Mod-Enter", run: tick, help: { editing: { label: "Tick or untick the task", group: "Format" } } },
     ]),
   ),
   keymap.of(closeBracketsKeymap),

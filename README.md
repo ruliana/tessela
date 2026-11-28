@@ -246,6 +246,8 @@ ctx.pages.current(); ctx.pages.moved(from, to)               // the page shown; 
 ctx.pages.open("notes/idea.md", 12)                          // show a page (at a line), as a link would
 ctx.fences.add("tessela", async ({ body, path }) => node)    // draw what is under a closed ``` fence of that info string
 ctx.slots.mount("sidebar").root                              // an element in the sidebar, above the recent pages
+ctx.slots.panel({ id: "mine", title: "Mine" }).root          // a panel of the right column with its own tab (pin it to stack)
+ctx.keys.shortcuts(view.state, ctx.keys.context(view.state)) // the keys of the context the keyboard is in, from the live keymaps
 ctx.backlinks.add(async ({ path }) => ({ node, first: true, taken: [handle] }))  // a group in the backlinks of the open page
 ```
 
@@ -273,6 +275,7 @@ change only through `tessela save` and its relatives.
 | `attach`     | Stores a file pasted or dropped into a page with `tessela attach` and links it at the cursor.      |
 | `folders`    | The "Folders" row: one folder at a time, with its `home.md`, sub-folders, pages and journal days.  |
 | `favorites`  | Pages marked as favorites, listed in the sidebar above Recent; kept in its settings, never in the notes. |
+| `which-key`  | A "Keys" panel in the right column: the shortcuts of the context you are in (editing, blocks selected, the find box).   |
 
 ##### `pages`
 
@@ -354,6 +357,16 @@ order they were marked, and do not count against the number of recent pages show
 window's, kept in the mod's settings by notes folder, so nothing is written to the notes. A favorite
 follows its page when the editor renames or moves it (the `page-moved` event) and goes when the editor
 deletes it; a page removed some other way (an agent, git) is hidden until it is back.
+
+##### `which-key`
+
+A "Keys" panel in the right column (palette: "Show the shortcuts", Ctrl/Cmd+Alt+K) that lists the
+shortcuts of the context the keyboard is in: typing in a page, blocks selected as blocks (select
+mode), or a field of the find box; the keys that work everywhere are listed under them. The list is
+read from the editor's live keymaps: a key binding says what it does in its `help` (`{ editing,
+selecting, find }`), and a mod's command with `keys` is listed under its label, so nothing is kept in
+a second list. The right column has tabs once it has two panels (Backlinks and Keys), and a **pin** on
+each tab keeps a panel open beside the one the tabs show; the choice is kept by the window.
 
 ##### `changes`
 

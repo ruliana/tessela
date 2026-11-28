@@ -12,7 +12,7 @@
 // when there is nothing left to widen is focus mode left, through `leaveFocus`.
 
 import { ChangeSet, type EditorState, type Extension, Facet, Prec, type TransactionSpec } from "@codemirror/state";
-import { EditorView, keymap } from "@codemirror/view";
+import { EditorView, type KeyBinding, keymap } from "@codemirror/view";
 
 import {
   type BlockSelection,
@@ -29,6 +29,7 @@ import {
 import { type BlockEdit, blockMoves, follow } from "../shared/blockEdit";
 import { type Sel, indent, lineAbove, move, outdent } from "../shared/blocks";
 import { toggleTask } from "../shared/format";
+import type { Help } from "../shared/keys";
 import type { PageModel, PageNode } from "../shared/pageModel";
 import { parsePage } from "../shared/pageText";
 import { pageModel } from "./pageModelField";
@@ -281,6 +282,31 @@ const TABLE: Record<Key, { editing?: Action; selecting?: Action }> = {
   "Mod-Enter": { selecting: tick },
 };
 
+/**
+ * What each key is called in the which-key panel, by mode. A key of the table that has no line here does not
+ * compile, so a new key cannot be added without saying what it does.
+ */
+const HELP: Record<Key, Help> = {
+  Escape: { editing: "Select the block", selecting: "Select more: the parent, the section, the page" },
+  ArrowUp: { selecting: "Select the block above" },
+  ArrowDown: { selecting: "Select the block below, or the first block inside" },
+  "Shift-ArrowUp": { selecting: "Add the block above, or give one back" },
+  "Shift-ArrowDown": { selecting: "Add the block below, or give one back" },
+  Enter: { selecting: "Edit at the end of the blocks" },
+  "Shift-Enter": { editing: "Open a line above", selecting: "Open a line above the blocks" },
+  " ": { selecting: "Edit at the start of the blocks" },
+  ArrowLeft: { selecting: "Edit at the start of the blocks" },
+  ArrowRight: { selecting: "Edit at the end of the blocks" },
+  Backspace: { selecting: "Delete the blocks" },
+  Delete: { selecting: "Delete the blocks" },
+  Tab: { editing: "Indent the block", selecting: "Indent the blocks" },
+  "Shift-Tab": { editing: "Outdent the block", selecting: "Outdent the blocks" },
+  "Alt-ArrowUp": { editing: "Move the block up", selecting: "Move the blocks up" },
+  "Alt-ArrowDown": { editing: "Move the block down", selecting: "Move the blocks down" },
+  "Mod-d": { selecting: "Duplicate the blocks" },
+  "Mod-Enter": { selecting: "Tick or untick the items" },
+};
+
 /** What `key` does in `state`: the whole machine, with no window. The mode is whether blocks are selected. */
 export function respond(state: EditorState, key: Key): Reply {
   const row = TABLE[key];
@@ -300,9 +326,11 @@ function leave(view: EditorView): boolean {
   return true;
 }
 
-function binding(key: Key) {
+function binding(key: Key): KeyBinding {
+  const help = Object.fromEntries(Object.entries(HELP[key]).map(([context, label]) => [context, { label, group: "Blocks" }]));
   return {
     key,
+    help,
     run(view: EditorView): boolean {
       const reply = respond(view.state, key);
       if (reply === null) return false;

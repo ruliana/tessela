@@ -38,6 +38,7 @@ import { logo } from "./logo";
 import { openModsPanel } from "./modsPanel";
 import { foldable } from "./drawer";
 import { host, modExtensions, loadMods, modsInfo, registry, sideBottom, sideTop, sidebarSlot, type ModHost } from "./mods";
+import { rightPanels } from "./rightPanels";
 import { type Command, paletteOpen, togglePalette } from "./palette";
 
 const api = window.tessela;
@@ -528,7 +529,10 @@ function buildShell(bundle: string): void {
 
   stackEl = el("div", { class: "stack", id: "stack" });
   backlinksBody = el("div", { class: "backlinks-body" });
-  backlinksEl = el("aside", { class: "backlinks", id: "backlinks" }, sideTop, backlinksBody, sideBottom);
+  backlinksEl = el("aside", { class: "backlinks", id: "backlinks" });
+  // The right column's panels (shared/rightPanels.ts): the backlinks come first, mods add the rest.
+  rightPanels.add("backlinks", "Backlinks", el("div", { class: "backlinks-panel" }, sideTop, backlinksBody, sideBottom), true);
+  rightPanels.attach(backlinksEl);
   shellEl = el("div", { class: "shell" }, sidebar, el("main", { class: "pane" }, stackEl), backlinksEl, strip, problemsEl);
   app.replaceChildren(shellEl);
   applyLayout();
@@ -1156,6 +1160,8 @@ Object.assign(host, {
     await showPage(path, line);
   },
   showView: showModView,
+  // The keys of the palette's commands: they work wherever the keyboard is.
+  everywhere: () => builtinCommands().flatMap((c) => (c.hint ? [{ keys: c.hint.split(" "), label: c.label }] : [])),
   card(path, options) {
     const card = createCard(path, cardDeps(), options);
     modCards.add(card);

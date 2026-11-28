@@ -7,7 +7,7 @@ import {
   autocompletion,
   startCompletion,
 } from "@codemirror/autocomplete";
-import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { defaultKeymap, history, historyKeymap, indentWithTab, redo, undo } from "@codemirror/commands";
 import { languages } from "@codemirror/language-data";
 import { HighlightStyle, syntaxHighlighting, syntaxTree } from "@codemirror/language";
 import { Annotation, Compartment, EditorState, Prec, Transaction, type Extension } from "@codemirror/state";
@@ -17,6 +17,7 @@ import {
   EditorView,
   ViewPlugin,
   type ViewUpdate,
+  type KeyBinding,
   drawSelection,
   keymap,
 } from "@codemirror/view";
@@ -46,6 +47,12 @@ import { typewriter } from "./typewriter";
 import { stickyHeadings } from "./headingPath";
 import { pageLanguage, pageModel } from "./pageModelField";
 import { bodyStart } from "../shared/properties";
+
+/** Undo and redo, in the words of the which-key panel. */
+function historyHelp(b: KeyBinding): KeyBinding {
+  const label = b.run === undo ? "Undo" : b.run === redo ? "Redo" : null;
+  return label ? { ...b, help: { editing: { label, group: "Edit" }, selecting: { label, group: "Edit" } } } : b;
+}
 
 export interface EditorOptions {
   vocab: () => VocabEntry[];
@@ -311,7 +318,7 @@ export function createEditor(parent: HTMLElement, opts: EditorOptions): EditorHa
         findBox(),
         Prec.highest(
           keymap.of([
-            { key: "Mod-l", run: smartLinkCommand },
+            { key: "Mod-l", run: smartLinkCommand, help: { editing: { label: "Link: search for a page", group: "Format" } } },
             // The Super key on Linux and Windows.
             { key: "Meta-l", run: smartLinkCommand },
             {
@@ -320,7 +327,7 @@ export function createEditor(parent: HTMLElement, opts: EditorOptions): EditorHa
             },
           ]),
         ),
-        keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
+        keymap.of([...defaultKeymap, ...historyKeymap.map(historyHelp), indentWithTab]),
         EditorView.domEventHandlers({
           focus() {
             opts.onFocus?.();

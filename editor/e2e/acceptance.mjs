@@ -49,5 +49,6 @@ import "./acceptance/drawers.mjs";
 import "./acceptance/surface.mjs";
 import "./acceptance/updates.mjs";
 import "./acceptance/writing.mjs";
+import "./acceptance/whichkey.mjs";
 
 await runAll();

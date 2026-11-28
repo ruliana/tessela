@@ -425,10 +425,10 @@ export function folding(path: string, store: FoldStore, pageOf: PageOf, editor: 
     remembering(path, store),
     Prec.high(
       keymap.of([
-        { key: "Mod-ArrowUp", run: foldHere },
-        { key: "Mod-ArrowDown", run: unfoldHere },
-        { key: "Mod-Alt-ArrowRight", run: zoomIn },
-        { key: "Mod-Alt-ArrowLeft", run: zoomOut },
+        { key: "Mod-ArrowUp", run: foldHere, help: { editing: { label: "Fold the block", group: "Fold" }, selecting: { label: "Fold the blocks", group: "Fold" } } },
+        { key: "Mod-ArrowDown", run: unfoldHere, help: { editing: { label: "Unfold the block", group: "Fold" }, selecting: { label: "Unfold the blocks", group: "Fold" } } },
+        { key: "Mod-Alt-ArrowRight", run: zoomIn, help: { editing: { label: "Zoom in on the block", group: "Fold" }, selecting: { label: "Zoom in on the blocks", group: "Fold" } } },
+        { key: "Mod-Alt-ArrowLeft", run: zoomOut, help: { editing: { label: "Zoom out", group: "Fold" }, selecting: { label: "Zoom out", group: "Fold" } } },
         { key: "Mod-a", run: selectZoomed },
       ]),
     ),
