@@ -26,6 +26,55 @@ for remote access without much work. That is not the goal of this version.
 - [Mod-writing skill](skills/tessela-mods/SKILL.md): how to write a mod for the editor, every `ctx` hook
   and complete examples; it is also the `AGENTS.md` of the config folder.
 
+## CLI performance
+
+Wall time of each `tessela` command on a generated bundle of 3,000 topics (3,624 pages, about
+7 KB each), release build, on a 4 vCPU Xeon at 2.3 GHz with 15 GB of RAM. Warm is a call with
+the parse cache in `.tessela/` (what a person and the editor see); cold is the first call after
+a bundle is opened. Cold times swing with file-system speed, so read them as a ballpark.
+Edit commands change the bundle, so they are timed warm only.
+
+| Command                                      | Cold (ms) | Warm (ms) |
+| -------------------------------------------- | --------: | --------: |
+| `read PAGE`                                  |         - |       2.5 |
+| `blocks PAGE`                                |       3.3 |       3.0 |
+| `api`                                        |         - |       2.5 |
+| `schema`                                     |         - |       3.8 |
+| `add NAME` (template)                        |         - |       2.6 |
+| `save PAGE` (whole page)                     |         - |       3.0 |
+| `save PAGE --patch`                          |         - |       3.1 |
+| `attach PAGE` (10 KB file)                   |         - |       3.0 |
+| `query --page`                               |      11.7 |      10.0 |
+| `changes` (10 pages changed)                 |      13.9 |      12.6 |
+| `surface`                                    |     1,847 |      16.6 |
+| `query --words zebrafish` (rare word)        |      20.5 |      16.9 |
+| `query --text zebrafish` (rare word)         |      32.7 |      18.0 |
+| `query --ref #zebrafish` (rare tag)          |      24.0 |      21.1 |
+| `related PAGE`                               |     1,341 |      31.8 |
+| `pages`                                      |       147 |      32.6 |
+| `index`                                      |     1,143 |      33.4 |
+| `index --dir topics`                         |     1,132 |      34.3 |
+| `index --recursive`                          |     1,139 |      37.9 |
+| `watch` (until it says ready)                |         - |      40.3 |
+| `lint`                                       |     1,396 |      50.8 |
+| `vocab --unwritten`                          |       941 |      53.4 |
+| `vocab`                                      |     1,400 |      58.9 |
+| `query --task open`                          |     1,601 |      77.2 |
+| `rename PAGE` (about 12 inbound links)       |         - |      80.2 |
+| `move PAGE` (about 12 inbound links)         |         - |      75.3 |
+| `fence` (`query --ref #rust \| head 10`)     |     1,165 |      80.4 |
+| `query --from/--to` (one month)              |     1,238 |      80.4 |
+| `query --meta`                               |       990 |      85.3 |
+| `query --words rust cache` (common words)    |       211 |      90.9 |
+| `query --ref #rust` (common tag)             |       225 |      91.1 |
+| `query --type note`                          |     1,440 |     101.5 |
+| `query --unlinked cache`                     |     1,115 |     194.5 |
+| `remove PAGE`                                |         - |     274.8 |
+
+`update` and `import-logseq` are not timed. Reprint the table with `cargo bench -p tessela-cli`
+(it also shows 500 and 1,500 topics). Tests never gate on these times, only on work counted
+(pages parsed, instructions executed); see `tests/budgets.rs`.
+
 ## Tools
 
 ```
