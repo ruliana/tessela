@@ -496,7 +496,12 @@ h2 { margin: 14px 0 6px; font-size: 11px; font-weight: 500; letter-spacing: 0.09
 .right-pin { background: none; border: 0; padding: 4px 6px 6px 0; color: var(--muted); font: 500 10px/1 var(--sans); letter-spacing: 0.04em; text-transform: uppercase; opacity: 0.45; cursor: pointer; }
 .right-tab-wrap:hover .right-pin, .right-pin:focus-visible, .right-pin[aria-pressed="true"] { opacity: 1; }
 .right-pin[aria-pressed="true"] { color: var(--accent); }
-.right-panel[hidden] { display: none; }
+.right-panel[hidden], .right-panel-name[hidden] { display: none; }
+.right-panel-name { margin: 0 0 8px; font: 600 10.5px/1 var(--sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+/* Panels shown together share the column's height and scroll on their own, so a long one never hides the others. */
+.backlinks[data-multi="1"] { display: flex; flex-direction: column; overflow: hidden; }
+.backlinks[data-multi="1"] .right-tabs { position: static; flex: none; }
+.backlinks[data-multi="1"] .right-panel:not([hidden]) { flex: 1 1 0; min-height: 0; overflow-y: auto; }
 .right-panel:not([hidden]) ~ .right-panel:not([hidden]) { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); }
 
 /* The slot at the top of the right column that mods draw in; the peek is its first user. */

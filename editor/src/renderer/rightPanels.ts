@@ -15,6 +15,8 @@ interface Panel {
   root: HTMLElement;
   /** What the column holds: hidden while the panel is not shown. */
   wrap: HTMLElement;
+  /** What the panel is called, above it; shown only while several panels are, so that each says what it is. */
+  name: HTMLElement;
 }
 
 function read(): PanelState {
@@ -39,14 +41,16 @@ class RightPanels {
     const known = this.panels.find((p) => p.id === id);
     if (known) {
       known.title = title;
+      known.name.textContent = title;
       if (known.root !== root) {
         known.root = root;
-        known.wrap.replaceChildren(root);
+        known.wrap.replaceChildren(known.name, root);
       }
       this.draw();
       return known;
     }
-    const panel: Panel = { id, title, root, wrap: el("section", { class: "right-panel" }, root) };
+    const name = el("div", { class: "right-panel-name" }, title);
+    const panel: Panel = { id, title, root, name, wrap: el("section", { class: "right-panel" }, name, root) };
     panel.wrap.dataset.panel = id;
     if (first) this.panels.unshift(panel);
     else this.panels.push(panel);
@@ -95,7 +99,12 @@ class RightPanels {
     const ids = this.ids();
     const state = reconcile(ids, this.state);
     const shown = visible(ids, state);
-    for (const p of this.panels) p.wrap.hidden = !shown.includes(p.id);
+    for (const p of this.panels) {
+      p.wrap.hidden = !shown.includes(p.id);
+      p.name.hidden = shown.length < 2;
+    }
+    // Several panels share the column's height, each scrolling on its own (style.css).
+    this.column.dataset.multi = shown.length > 1 ? "1" : "0";
     // One panel needs no tabs.
     const tabs =
       this.panels.length < 2
@@ -109,7 +118,7 @@ class RightPanels {
                 const tab = el("button", { class: "right-tab", type: "button", role: "tab", onclick: () => this.select(p.id) }, el("span", { class: "right-tab-name" }, p.title));
                 tab.dataset.panel = p.id;
                 tab.setAttribute("aria-selected", String(p.id === state.tab));
-                const pin = el("button", { class: "right-pin", type: "button", title: `Keep ${p.title} open beside the other panels`, onclick: () => this.togglePin(p.id) }, "pin");
+                const pin = el("button", { class: "right-pin", type: "button", title: pinned ? `${p.title} stays open beside the other tabs. Click to let it go.` : `Keep ${p.title} open beside the other tabs`, onclick: () => this.togglePin(p.id) }, pinned ? "Pinned" : "Pin");
                 pin.dataset.panel = p.id;
                 pin.setAttribute("aria-pressed", String(pinned));
                 pin.setAttribute("aria-label", `Pin ${p.title}`);
