@@ -81,7 +81,14 @@ suite("Which-key mod and the right column's tabs", files, (test) => {
     assert.equal(inView, true, "the keys panel is in view");
     // With two panels shown, each says what it is: the keys are not mistaken for a part of the backlinks.
     assert.deepEqual(await s.texts("#backlinks .right-panel:not([hidden]) > .right-panel-name"), ["Backlinks", "Keys"]);
-    assert.equal(await s.win.textContent(`#backlinks .right-pin[data-panel="backlinks"]`), "Pinned");
+    // The pin is an icon, not a word, and it changes with the state; the symbol font it is set in is loaded.
+    const pin = `#backlinks .right-pin[data-panel="backlinks"]`;
+    const glyph = () => s.win.textContent(`${pin} .icon`);
+    const pinned = await glyph();
+    assert.equal((await s.win.textContent(pin)).trim(), pinned, "the button holds the icon and no words");
+    assert.equal(await s.win.evaluate(async (c) => (await document.fonts.load('16px "Symbols Nerd Font Mono"', c)).length, pinned), 1, "the symbol font is bundled and loads");
+    await s.win.click(pin);
+    assert.notEqual(await glyph(), pinned, "an unpinned panel has another icon");
   });
 
   test("while editing it lists the editing shortcuts, with the keys as the keyboard has them", async (s) => {
