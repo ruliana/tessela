@@ -1767,7 +1767,7 @@ dependencies = [
 
 [[package]]
 name = "tessela-cli"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "clap",
  "flate2",
@@ -1787,7 +1787,7 @@ dependencies = [
 
 [[package]]
 name = "tessela-core"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "aho-corasick",
  "blake3",
