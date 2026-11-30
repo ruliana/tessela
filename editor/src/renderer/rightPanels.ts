@@ -5,6 +5,7 @@
 
 import { type PanelState, parse, reconcile, select, toggleStack, visible } from "../shared/rightPanels";
 import { el } from "./dom";
+import { icon } from "./icons";
 
 const KEY = "tessela.rightPanels";
 
@@ -118,7 +119,7 @@ class RightPanels {
                 const tab = el("button", { class: "right-tab", type: "button", role: "tab", onclick: () => this.select(p.id) }, el("span", { class: "right-tab-name" }, p.title));
                 tab.dataset.panel = p.id;
                 tab.setAttribute("aria-selected", String(p.id === state.tab));
-                const pin = el("button", { class: "right-pin", type: "button", title: pinned ? `${p.title} stays open beside the other tabs. Click to let it go.` : `Keep ${p.title} open beside the other tabs`, onclick: () => this.togglePin(p.id) }, pinned ? "Pinned" : "Pin");
+                const pin = el("button", { class: "right-pin", type: "button", title: pinned ? `${p.title} stays open beside the other tabs. Click to let it go.` : `Keep ${p.title} open beside the other tabs`, onclick: () => this.togglePin(p.id) }, icon(pinned ? "pinned" : "pin"));
                 pin.dataset.panel = p.id;
                 pin.setAttribute("aria-pressed", String(pinned));
                 pin.setAttribute("aria-label", `Pin ${p.title}`);

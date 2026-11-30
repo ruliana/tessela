@@ -487,13 +487,17 @@ h2 { margin: 14px 0 6px; font-size: 11px; font-weight: 500; letter-spacing: 0.09
 .dialog-actions button:disabled { opacity: 0.45; cursor: default; }
 .dialog-actions .primary.danger { background: var(--warn); }
 
+/* Icons: glyphs of a bundled symbol font (shared/icons.ts); they take the size and colour of the text around them. */
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("./fonts/SymbolsNerdFontMono-Regular.woff2") format("woff2"); font-display: block; }
+.icon { display: inline-block; font: 400 1em/1 "Symbols Nerd Font Mono"; font-style: normal; text-transform: none; letter-spacing: 0; vertical-align: -0.12em; }
+
 /* The right column's panels: tabs choose the one that is shown, a pin keeps a panel open beside it. */
 .right-tabs { position: sticky; top: -16px; z-index: 3; display: flex; gap: 2px; margin: -16px -14px 14px; padding: 8px 10px 0; background: var(--panel); border-bottom: 1px solid var(--border); }
 .right-tab-wrap { display: flex; align-items: baseline; margin-bottom: -1px; border-bottom: 2px solid transparent; }
 .right-tab-wrap:has(.right-tab[aria-selected="true"]) { border-bottom-color: var(--accent); }
 .right-tab { background: none; border: 0; padding: 4px 4px 6px 8px; color: var(--muted); font: 600 12px/1 var(--sans); cursor: pointer; }
 .right-tab[aria-selected="true"], .right-tab:hover { color: var(--text); }
-.right-pin { background: none; border: 0; padding: 4px 6px 6px 0; color: var(--muted); font: 500 10px/1 var(--sans); letter-spacing: 0.04em; text-transform: uppercase; opacity: 0.45; cursor: pointer; }
+.right-pin { background: none; border: 0; padding: 4px 6px 6px 0; color: var(--muted); font-size: 14px; line-height: 1; opacity: 0.45; cursor: pointer; }
 .right-tab-wrap:hover .right-pin, .right-pin:focus-visible, .right-pin[aria-pressed="true"] { opacity: 1; }
 .right-pin[aria-pressed="true"] { color: var(--accent); }
 .right-panel[hidden], .right-panel-name[hidden] { display: none; }
