@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { existsSync } from "node:fs";
 
+import { backlinkQueries } from "../src/shared/backlinks";
 import { relativeInside, resolveImage, resolveInside } from "../src/main/files";
 import { addPageVia, findTessela, lintArgv, pagesArgv, queryArgv, readPageVia, runJson, savePageVia, vocabArgv, watchVia } from "../src/main/tessela";
 
@@ -61,6 +62,17 @@ describe.skipIf(!haveTool)("reading through the tessela tool", () => {
       expect.objectContaining({ concept: "topic" }),
     );
     expect(Array.isArray(await runJson(tool, lintArgv(root), "diagnostics", [1]))).toBe(true);
+  });
+
+  it("finds the blocks that mention a page, not the blocks that sit under a mention", async () => {
+    const root = await bundle();
+    await writeFile(path.join(root, "target.md"), "# Target\n");
+    await writeFile(
+      path.join(root, "other.md"),
+      "# About [Target](target.md)\n\nIn the title's section.\n\n## Part\n\nAlso in the section.\n\n- item [Target](target.md)\n  - child\n\nUnrelated.\n",
+    );
+    const hits = (await Promise.all(backlinkQueries("target.md").map((q) => runJson<{ text: string }[]>(tool, queryArgv(root, q), "hits")))).flat();
+    expect(hits.map((h) => h.text)).toEqual(["About [Target](target.md)", "item [Target](target.md)"]);
   });
 
   it("lists concept pages, not reserved or hidden files, with the title each gives itself", async () => {

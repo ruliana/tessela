@@ -6,9 +6,11 @@
 import assert from "node:assert/strict";
 import { front, suite } from "../harness.mjs";
 
+// Pages that mention wk-one make its backlinks long, as they are in a real bundle.
 const files = () => ({
   "wk-one.md": `${front()}# One\n\nFirst paragraph.\n\nSecond paragraph.\n`,
   "wk-two.md": `${front()}# Two\n\nSome text.\n`,
+  ...Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`wk-mention-${i}.md`, `${front()}# Mention ${i}\n\nSee [One](wk-one.md) for the first thing, number ${i}.\n`])),
 });
 
 // A mod with a key of its own: it must show up in the panel with no change to the panel.
@@ -61,6 +63,25 @@ suite("Which-key mod and the right column's tabs", files, (test) => {
     assert.equal(await s.win.isVisible(panel("backlinks")), true);
     await s.win.click(`#backlinks .right-pin[data-panel="whichkey"]`);
     assert.equal(await s.win.isVisible(panel("whichkey")), false, "unpinned, it is only the tab it was");
+  });
+
+  test("with the backlinks pinned, the keys tab still shows the keys, in view and named", async (s) => {
+    await s.open("wk-one");
+    await s.win.waitForSelector("#backlinks .hit");
+    await s.win.click(`#backlinks .right-pin[data-panel="backlinks"]`);
+    assert.equal(await s.win.getAttribute(`#backlinks .right-pin[data-panel="backlinks"]`, "aria-pressed"), "true");
+    await s.win.click(tab("whichkey"));
+    await s.win.waitForSelector("#whichkey .wk-row");
+    // Both panels are shown, and the long backlinks do not push the keys out of the column's view.
+    const inView = await s.win.evaluate(() => {
+      const column = document.querySelector("#backlinks").getBoundingClientRect();
+      const row = document.querySelector("#whichkey .wk-context").getBoundingClientRect();
+      return row.top >= column.top && row.bottom <= column.bottom;
+    });
+    assert.equal(inView, true, "the keys panel is in view");
+    // With two panels shown, each says what it is: the keys are not mistaken for a part of the backlinks.
+    assert.deepEqual(await s.texts("#backlinks .right-panel:not([hidden]) > .right-panel-name"), ["Backlinks", "Keys"]);
+    assert.equal(await s.win.textContent(`#backlinks .right-pin[data-panel="backlinks"]`), "Pinned");
   });
 
   test("while editing it lists the editing shortcuts, with the keys as the keyboard has them", async (s) => {

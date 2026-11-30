@@ -10,7 +10,7 @@ import "./style.css";
 
 import type { Diagnostic, Hit, PageEntry, VocabEntry } from "../shared/api";
 import type { UpdateState } from "../shared/updates";
-import { isHomeHit, orderBacklinks } from "../shared/backlinks";
+import { backlinkQueries, isHomeHit, orderBacklinks } from "../shared/backlinks";
 import { linkPages } from "../shared/linkFlows";
 import {
   canGoBack,
@@ -1033,12 +1033,7 @@ async function renderBacklinks(): Promise<void> {
   if (!active) return;
   const run = ++backlinkRun;
   const path = active.path;
-  const id = pageId(path).toLowerCase();
-  const queries = [api.query({ refs: [id], limit: 300 })];
-  if (isJournalPath(path)) {
-    const day = id.replace("journals/", "");
-    queries.push(api.query({ from: day, to: day, limit: 300 }));
-  }
+  const queries = backlinkQueries(path).map((q) => api.query(q));
   const [found, contents] = await Promise.all([
     Promise.all(queries).catch(() => [] as Hit[][]), // The tool may be missing; the editor still works without backlinks.
     registry.backlinkContent(path),
