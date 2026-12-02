@@ -41,6 +41,7 @@ import { pasting } from "./paste";
 import { focusMarks, livePreview } from "./livePreview";
 import { isDrawn, revealPolicy } from "./reveal";
 import { sentenceMarks } from "./sentenceFocus";
+import { emojiOption, emojiSource } from "./emoji";
 import { slashSource } from "./slash";
 import { TYPEWRITER_FRACTION } from "../shared/typewriter";
 import { typewriter } from "./typewriter";
@@ -301,7 +302,11 @@ export function createEditor(parent: HTMLElement, opts: EditorOptions): EditorHa
         stickyHeadings,
         revealPolicy(),
         syntaxHighlighting(highlight),
-        autocompletion({ override: [completions(opts.vocab, opts.pages), slashSource], icons: false }),
+        autocompletion({
+          override: [completions(opts.vocab, opts.pages), slashSource, emojiSource],
+          icons: false,
+          addToOptions: [{ render: emojiOption, position: 20 }],
+        }),
         queryableMarks({ pageDir: opts.pageDir, written: opts.written }),
         focusMarks(),
         sentenceMarks(opts.sentenceFocus ?? (() => false)),
