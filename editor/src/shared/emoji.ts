@@ -1,6 +1,6 @@
 // The `:` emoji menu: standard Unicode emoji by shortcode, as in Slack. No custom emoji.
 
-import { EMOJI_DATA } from "./emojiData";
+import { gemoji } from "gemoji";
 
 export interface Emoji {
   char: string;
@@ -10,11 +10,7 @@ export interface Emoji {
   tags: string[];
 }
 
-export const EMOJI: Emoji[] = EMOJI_DATA.map(([char, names, tags]) => ({
-  char,
-  names: names.split(" "),
-  tags: tags === "" ? [] : tags.split(" "),
-}));
+export const EMOJI: Emoji[] = gemoji.map((e) => ({ char: e.emoji, names: e.names, tags: e.tags }));
 
 /** What is shown right after a bare `:`, before anything is typed. */
 const POPULAR = ["smile", "+1", "heart", "tada", "joy", "fire", "eyes", "pray", "rocket", "white_check_mark", "thinking", "100"];

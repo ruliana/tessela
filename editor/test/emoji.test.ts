@@ -44,6 +44,11 @@ describe("emoji trigger", () => {
 });
 
 describe("emoji matching", () => {
+  it("has the standard set, with every popular shortcode in it", () => {
+    expect(EMOJI.length).toBeGreaterThan(1500);
+    expect(matchEmoji("").length).toBe(12);
+  });
+
   it("has unique shortcodes and a character each", () => {
     const names = EMOJI.flatMap((e) => e.names);
     expect(new Set(names).size).toBe(names.length);
@@ -57,7 +62,7 @@ describe("emoji matching", () => {
     const names = matchEmoji("heart", 50).map((e) => e.names[0]!);
     expect(names[0]!).toBe("heart");
     expect(names.indexOf("heart_eyes")).toBeLessThan(names.indexOf("broken_heart"));
-    expect(matchEmoji("laugh").map((e) => e.names[0]!)).toContain("joy");
+    expect(matchEmoji("hooray").map((e) => e.names[0]!)).toContain("tada");
   });
 
   it("offers popular emoji before anything is typed", () => {
