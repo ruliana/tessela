@@ -11,7 +11,7 @@ const popup = (s) => s.texts(".cm-tooltip-autocomplete li");
  */
 async function menu(s, label) {
   await s.win.waitForFunction(
-    (l) => document.querySelector('.cm-tooltip-autocomplete li[aria-selected="true"]')?.textContent?.startsWith(l),
+    (l) => document.querySelector('.cm-tooltip-autocomplete li[aria-selected="true"]')?.textContent?.includes(l),
     label,
   );
   await s.win.waitForTimeout(200);
@@ -174,6 +174,24 @@ suite("Slash menu", bundle, (test) => {
     await s.key("Enter");
     await s.type("x");
     assert.equal(await s.body(), "- - [ ] x");
+  });
+});
+
+suite("Emoji menu", bundle, (test) => {
+  test(": at the start of a line or after a space offers emoji, and Enter inserts one", async (s) => {
+    await s.openWith("emoji-pick", "");
+    await s.type("great :tada");
+    await menu(s, ":tada:");
+    assert.ok((await popup(s)).some((i) => i.includes("🎉")));
+    await s.key("Enter");
+    assert.equal(await s.body(), "great 🎉");
+  });
+
+  test("a colon in a key, a time or an address opens nothing", async (s) => {
+    await s.openWith("emoji-shut", "");
+    await s.type("key:smile at 10:30 https://x.org/a:b");
+    await s.win.waitForTimeout(300);
+    assert.equal(await s.win.locator(".cm-tooltip-autocomplete").count(), 0);
   });
 });
 
