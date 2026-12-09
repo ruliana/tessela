@@ -113,7 +113,9 @@ const linkText = Decoration.mark({ class: "cm-lp-link" });
 const indentMark = (n: number) => Decoration.mark({ class: "cm-lp-indent", attributes: { style: `--n:${n}` } });
 const gapMark = Decoration.mark({ class: "cm-lp-gap" });
 const numMark = (digits: number) => Decoration.mark({ class: "cm-lp-num", attributes: { style: `--d:${digits}` } });
-const itemLine = (kind: "bullet" | "task" | "num", indent: number, digits: number) =>
+/** The emoji of a classified item, in a box of fixed width like a bullet; it is the text itself, so it is never hidden or raw. */
+const classMark = Decoration.mark({ class: "cm-lp-class" });
+const itemLine = (kind: "bullet" | "task" | "num" | "class", indent: number, digits: number) =>
   Decoration.line({ class: `cm-lp-item cm-lp-item-${kind}`, attributes: { style: `--ind:${indent};--d:${digits}` } });
 const figureLine = (indent: number) => Decoration.line({ class: "cm-lp-figure-line", attributes: { style: `--ind:${indent}` } });
 
@@ -224,6 +226,11 @@ export function inlineDecorations(state: EditorState, visible: readonly DrawnRan
             }
             if (space) ranges.push(gapMark.range(ref.to, ref.to + 1));
           }
+        } else if (name === "ClassifiedMark") {
+          // The emoji is the marker: it stands in the column of a bullet, and the lines of the item hang under its text.
+          const line = lineOf(ref.from);
+          ranges.push(itemLine("class", 0, 0).range(line.from), classMark.range(ref.from, ref.to));
+          if (state.sliceDoc(ref.to, ref.to + 1) === " ") ranges.push(gapMark.range(ref.to, ref.to + 1));
         } else if (name === "TaskMarker") {
           const done = /\[[xX]\]/.test(state.sliceDoc(ref.from, ref.to));
           if (typed(ref.from, ref.to + 1)) ranges.push(rawSlot("cm-mk-box").range(ref.from, ref.to));

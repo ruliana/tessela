@@ -122,6 +122,20 @@ describe("blocks and children", () => {
     ]);
   });
 
+  it("a classified item is an item whose marker is its emoji, and its text does not hold it", () => {
+    const m = modelOf("Intro\n🔥 a\n  more\n🧊 b [ ] x\n\n🔥 c\n  - d");
+    expect(tree("Intro\n🔥 a\n  more\n🧊 b\n\n🔥 c\n  - d")).toBe(
+      ["page", "  paragraph 1-4", "    item 2-3", "    item 4-4", "  item 6-7", "    item 7-7"].join("\n"),
+    );
+    const items = m.nodes.filter((n) => n.kind === "item");
+    expect(items.map((n) => [n.list, n.marker, n.label, n.task])).toEqual([
+      ["classified", "🔥", "a", null],
+      ["classified", "🧊", "b [ ] x", null],
+      ["classified", "🔥", "c", null],
+      ["bullet", "-", "d", null],
+    ]);
+  });
+
   it("tasks are items with a checkbox", () => {
     const m = modelOf("- [ ] a\n- [x] b\n- [X] c\n- [] d\n- e [ ]\n- [ ]\n");
     expect(m.nodes.map((n) => n.task)).toEqual(["open", "done", "done", null, null, null]);

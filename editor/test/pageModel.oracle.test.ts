@@ -76,6 +76,8 @@ const keyOf = (handle: string | null) => (handle === null ? null : handle.slice(
  *    text. One with a blank line in it is one node in the model and two paragraphs in the index.
  *  - Front matter: the model takes `...` as a closing line and a `---` that is never closed as a
  *    thematic break; the index wants `---` and takes the page for malformed.
+ *  - A nested list under a classified item that goes on after a blank line: the index reads one list and puts
+ *    all of it under the item; a blank line ends a classified item in the model, so the rest is a list of its own.
  *  - An ordered item that is not numbered 1 does not interrupt a paragraph in the model (CommonMark);
  *    pulldown-cmark lets it in a nested item.
  */
@@ -169,6 +171,12 @@ describe.skipIf(!haveTool)("the differences that are meant", () => {
     const text = "a\n\n***\n\n[x]: /y.md\n";
     expect(modelOf(text).root.children.map((n) => n.kind)).toEqual(["paragraph", "rule", "other"]);
     expect(index(text).blocks.map((b) => b.kind)).toEqual(["paragraph"]);
+  });
+
+  it("a nested list under a classified item that goes on after a blank line: the model ends the item at the blank line", () => {
+    const text = "🔥 a\n  - b\n\n  - c\n";
+    expect(outline(modelOf(text))).toBe("page\n  item 1-2\n    item 2-2\n  item 4-4");
+    expect(index(text).blocks.map((b) => [b.line, keyOf(b.parent) === null])).toEqual([[1, true], [2, false], [4, false]]);
   });
 
   it("math in an item ends its text and is a child; the index keeps it in the text", () => {

@@ -43,6 +43,8 @@ import { type ChangeDesc, type EditorState, MapMode, type Text } from "@codemirr
 import type { SyntaxNode, Tree } from "@lezer/common";
 import { blake3 } from "@noble/hashes/blake3";
 
+import { classifiedMarker } from "./syntax";
+
 export type PageKind =
   | "page"
   | "frontmatter"
@@ -65,7 +67,7 @@ export const INDEXED_KINDS: readonly PageKind[] = ["paragraph", "item", "code", 
 export type TaskState = "open" | "done";
 
 /** The kind of list an item is in. */
-export type ListKind = "bullet" | "ordered";
+export type ListKind = "bullet" | "ordered" | "classified";
 
 type Fence = { info: string; closed: boolean } | null;
 
@@ -125,7 +127,7 @@ export class PageNode {
   get task(): TaskState | null {
     if (this.#task === undefined) {
       const doc = this.#model.doc;
-      this.#task = this.kind === "item" && this.#source ? taskOf(doc.sliceString(this.from, Math.min(this.#source.textEnd, doc.lineAt(this.from).to))) : null;
+      this.#task = this.kind === "item" && this.list !== "classified" && this.#source ? taskOf(doc.sliceString(this.from, Math.min(this.#source.textEnd, doc.lineAt(this.from).to))) : null;
     }
     return this.#task;
   }
@@ -133,13 +135,14 @@ export class PageNode {
   /** For an item: the marker as written (`-`, `3.`, `12)`). */
   get marker(): string | null {
     if (this.kind !== "item") return null;
-    return MARKER.exec(this.#model.doc.sliceString(this.from, Math.min(this.to, this.from + 24)))?.[0] ?? "";
+    const head = this.#model.doc.sliceString(this.from, Math.min(this.to, this.from + 24));
+    return MARKER.exec(head)?.[0] ?? classifiedMarker(head) ?? "";
   }
 
   /** For an item: the kind of list it is in. */
   get list(): ListKind | null {
     const marker = this.marker;
-    return marker === null ? null : /^\d/.test(marker) ? "ordered" : "bullet";
+    return marker === null ? null : /^\d/.test(marker) ? "ordered" : /^[-*+]$/.test(marker) ? "bullet" : "classified";
   }
 
   /** For a fenced block: its info string (`js`, `tessela`) and whether the closing fence is there. Null for the rest, indented code included. */
@@ -380,6 +383,8 @@ function hashOf(text: string): string {
 }
 
 /** The start of an item, as written. */
+const isSpaceOrTab = (ch: string) => ch === " " || ch === "\t";
+
 const MARKER = /^(?:\d+[.)]|[-*+])/;
 
 const CHECKBOXES: readonly (readonly [string, TaskState])[] = [
@@ -388,7 +393,7 @@ const CHECKBOXES: readonly (readonly [string, TaskState])[] = [
   ["[X] ", "done"],
 ];
 
-/** A line without its list marker: `-`, `*`, `+` or digits and `.` or `)`, followed by a space or nothing. */
+/** A line without its list marker: `-`, `*`, `+` or digits and `.` or `)`, followed by a space or nothing; or the emoji of a classified item. */
 function stripListMarker(line: string): string {
   line = trimEndWs(line);
   const first = line[0];
@@ -401,6 +406,8 @@ function stripListMarker(line: string): string {
     const rest = line.slice(digits + 1);
     if (rest === "" || rest.startsWith(" ")) return trimStartWs(rest);
   }
+  const emoji = classifiedMarker(line);
+  if (emoji !== null) return trimStartWs(line.slice(emoji.length));
   return line;
 }
 
@@ -530,7 +537,10 @@ export function buildPageModel(doc: Text, tree: Tree, complete = true): PageMode
       // Before that, a paragraph, a table and the like are the item's text; after it, children.
       if (ended) (kids ??= []).push({ n: c, kind });
     }
-    const node = make("item", li.from, li.to, parent, 0, { fence: null, textEnd: Math.max(li.from, textEnd) });
+    // A list under a classified item is not inside a container that moves past its indent: skip it here.
+    let from = li.from;
+    while (from < li.to && isSpaceOrTab(doc.sliceString(from, from + 1))) from++;
+    const node = make("item", from, li.to, parent, 0, { fence: null, textEnd: Math.max(from, textEnd) });
     for (const { n, kind } of kids ?? []) {
       if (kind === "list") items(n, node);
       else holder(kind, n, node);
@@ -545,9 +555,22 @@ export function buildPageModel(doc: Text, tree: Tree, complete = true): PageMode
   const open: PageNode[] = [];
   /** The last top-level paragraph, while nothing has come between it and the next line. */
   let owner: PageNode | null = null;
+  /** The last classified item of a run of them, and whose children they are: the paragraph above the run, or the section. */
+  let run: { parent: PageNode; endLine: number } | null = null;
 
   for (let n = tree.topNode.firstChild; n; n = n.nextSibling) {
     const level = Number(HEADING.exec(n.name)?.[1] ?? 0);
+    const continued: { parent: PageNode; endLine: number } | null = run;
+    run = null;
+    if (n.name === "ClassifiedItem") {
+      // A classified item that follows a paragraph or another item without a blank line is under that paragraph.
+      const line = doc.lineAt(n.from).number;
+      const parent: PageNode = continued && line === continued.endLine + 1 ? continued.parent : owner && line === owner.endLine + 1 ? owner : (open[open.length - 1] ?? model.root);
+      const node = item(n, parent);
+      run = { parent, endLine: node.endLine };
+      owner = null;
+      continue;
+    }
     if (level > 0) {
       while (open.length > 0 && open[open.length - 1]!.level >= level) open.pop();
       open.push(heading(n, level, open[open.length - 1] ?? model.root));
