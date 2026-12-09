@@ -64,6 +64,9 @@ export const INDEXED_KINDS: readonly PageKind[] = ["paragraph", "item", "code", 
 
 export type TaskState = "open" | "done";
 
+/** The kind of list an item is in. */
+export type ListKind = "bullet" | "ordered";
+
 type Fence = { info: string; closed: boolean } | null;
 
 /** What a node has apart from its range: read when somebody asks, so that making a node is only filling in numbers. */
@@ -125,6 +128,18 @@ export class PageNode {
       this.#task = this.kind === "item" && this.#source ? taskOf(doc.sliceString(this.from, Math.min(this.#source.textEnd, doc.lineAt(this.from).to))) : null;
     }
     return this.#task;
+  }
+
+  /** For an item: the marker as written (`-`, `3.`, `12)`). */
+  get marker(): string | null {
+    if (this.kind !== "item") return null;
+    return MARKER.exec(this.#model.doc.sliceString(this.from, Math.min(this.to, this.from + 24)))?.[0] ?? "";
+  }
+
+  /** For an item: the kind of list it is in. */
+  get list(): ListKind | null {
+    const marker = this.marker;
+    return marker === null ? null : /^\d/.test(marker) ? "ordered" : "bullet";
   }
 
   /** For a fenced block: its info string (`js`, `tessela`) and whether the closing fence is there. Null for the rest, indented code included. */
@@ -363,6 +378,9 @@ function hashOf(text: string): string {
   for (let i = 0; i < 4; i++) hex += bytes[i]!.toString(16).padStart(2, "0");
   return hex;
 }
+
+/** The start of an item, as written. */
+const MARKER = /^(?:\d+[.)]|[-*+])/;
 
 const CHECKBOXES: readonly (readonly [string, TaskState])[] = [
   ["[ ] ", "open"],

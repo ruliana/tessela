@@ -38,6 +38,8 @@ interface Block {
   parent: string | null;
   section: string | null;
   task: string | null;
+  list: string | null;
+  marker: string | null;
 }
 interface Heading {
   handle: string;
@@ -109,8 +111,8 @@ function disagreements(text: string): string[] {
     const b = rust.blocks[i];
     if (!b) return;
     const parent = n.parent && INDEXED_KINDS.includes(n.parent.kind) ? n.parent.key : null;
-    const want = { kind: b.kind, line: b.line, end: b.end_line, parent: keyOf(b.parent), section: keyOf(b.section), key: keyOf(b.handle), task: b.task };
-    const got = { kind: n.kind, line: n.startLine, end: n.endLine, parent, section: n.section?.key ?? null, key: n.key, task: n.task };
+    const want = { kind: b.kind, line: b.line, end: b.end_line, parent: keyOf(b.parent), section: keyOf(b.section), key: keyOf(b.handle), task: b.task, list: b.list, marker: b.marker };
+    const got = { kind: n.kind, line: n.startLine, end: n.endLine, parent, section: n.section?.key ?? null, key: n.key, task: n.task, list: n.list, marker: n.marker };
     if (JSON.stringify(got) !== JSON.stringify(want)) problems.push(`block ${i}: model ${JSON.stringify(got)}, index ${JSON.stringify(want)}`);
   });
   return problems;

@@ -115,6 +115,13 @@ describe("blocks and children", () => {
     expect(modelOf("> [!NOTE]\n> a\n\n> [!NOTE] text\n\n> plain\n").root.children.map((n) => n.kind)).toEqual(["callout", "quote", "quote"]);
   });
 
+  it("an item says which kind of list it is in and its marker as written", () => {
+    const m = modelOf("- a\n  1. b\n  2) c\n* d\n\n12. e\n\ntext");
+    expect(m.nodes.filter((n) => n.kind !== "section").map((n) => [n.list, n.marker])).toEqual([
+      ["bullet", "-"], ["ordered", "1."], ["ordered", "2)"], ["bullet", "*"], ["ordered", "12."], [null, null],
+    ]);
+  });
+
   it("tasks are items with a checkbox", () => {
     const m = modelOf("- [ ] a\n- [x] b\n- [X] c\n- [] d\n- e [ ]\n- [ ]\n");
     expect(m.nodes.map((n) => n.task)).toEqual(["open", "done", "done", null, null, null]);
