@@ -62,6 +62,22 @@ function list(indent: number, depth: number): fc.Arbitrary<string[]> {
 
 const topList = list(0, 0);
 
+/**
+ * A run of classified items (a line that starts with one emoji and a space), perhaps under a paragraph
+ * with no blank line between. An item may take a lazy line, an indented line or a short list under it;
+ * no blank line is inside, because a blank line ends a classified item (conventions.md, lists).
+ */
+const emoji = fc.constantFrom("🔥", "🧊", "✅", "⭐", "❤️", "⚠️", "🇧🇷", "👍🏽", "👨‍👩‍👧");
+const nested = fc
+  .array(fc.tuple(fc.constantFrom("  - ", "  * ", "  1. ", "  - [ ] "), text, fc.option(fc.tuple(fc.constantFrom("    - ", "    1. "), text), { nil: undefined })), { minLength: 1, maxLength: 3 })
+  .map((rows) => rows.flatMap(([marker, t, child]) => [marker + t, ...(child ? [child[0] + child[1]] : [])]));
+const classifiedItem = fc
+  .tuple(emoji, text, fc.oneof(fc.constant<string[]>([]), text.map((t) => [t]), text.map((t) => ["  " + t]), nested))
+  .map(([e, t, tail]) => [`${e} ${t}`, ...tail]);
+const classified = fc
+  .tuple(fc.option(paragraph, { nil: undefined }), fc.array(classifiedItem, { minLength: 1, maxLength: 3 }))
+  .map(([intro, items]) => [...(intro ?? []), ...items.flat()]);
+
 /** Top-level pieces other than lists, with what to put after them. */
 const block = fc.oneof(
   { weight: 3, arbitrary: heading },
@@ -80,7 +96,7 @@ const footnote = fc.constantFrom(["[^1]: note"], ["[^1]: note", "    continued"]
 const extra = fc.oneof(math, footnote);
 
 function pageOf(piece: fc.Arbitrary<readonly string[]>): fc.Arbitrary<string> {
-  const chunk = fc.oneof({ weight: 3, arbitrary: block }, { weight: 3, arbitrary: topList }, { weight: 1, arbitrary: piece });
+  const chunk = fc.oneof({ weight: 3, arbitrary: block }, { weight: 3, arbitrary: topList }, { weight: 2, arbitrary: classified }, { weight: 1, arbitrary: piece });
   return fc
     .tuple(
       fc.boolean(),

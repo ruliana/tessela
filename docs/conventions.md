@@ -110,6 +110,7 @@ A *block* is the unit that queries return. Each has a **kind**:
 | Code fence, quote or callout inside an item | A child block of that item                     | `code`, `quote`, `callout` |
 | Table or HTML block inside an item        | Part of that item's text                         |             |
 | Paragraph, table or HTML after a nested list or a child block, inside an item | A block of its own, a child of that item | |
+| Line that starts with one emoji and a space (`🔥 text`) | A classified item, see below                     | `item`      |
 | List item that starts with `[ ]` or `[x]` | A task: its block has `task: open` or `done`; the box is not part of the text | |
 | Heading                                   | Not a block: a section (above) and a backlink holder (§5) |      |
 | Frontmatter                               | Not a block; it belongs to the page and can be a backlink (§5) | |
@@ -155,6 +156,36 @@ Another thought
 
 Here both list items match `#tessela`; "Another thought" does not. Only a
 paragraph owns a list this way, not a heading or another list.
+
+### Lists: bullet, ordered and classified
+
+An item says which kind of list it is in (`list`) and its `marker` as written. A bullet
+list (`-`, `*`, `+`) is `bullet` and a numbered one (`1.`, `12)`) is `ordered`; the marker
+is `-` or `3.`, and the number is not part of the item's text, so renumbering does not
+change a handle.
+
+A line that starts, in the first column of the page, with **one emoji, a space and some
+text** is an item of a `classified` list, and its `marker` is the emoji. Consecutive such
+lines are one list. The emoji has to be a picture of its own: a Unicode emoji, a flag, a text
+symbol followed by U+FE0F (`⚠️`, `❤️`), a skin tone or a joined sequence (`👨‍👩‍👧`). `©`, `❤`
+without U+FE0F, two emoji, or an emoji with no space after it are text. An emoji after a
+bullet (`- 🔥 x`) is text of the bullet.
+
+- A classified item ends at the next classified line, at a blank line, or at a line that
+  starts another block. The lines after its first one that are not blank belong to it (text
+  is a lazy continuation, like a paragraph's), and an indented list under it is its children.
+  A list that is not indented is a list of its own. A blank line ends it: an indented
+  paragraph after one is a paragraph of its own, and so is a nested list that continues
+  after a blank line (the parser reads that one as a single list and puts both in the item,
+  the editor ends the item at the blank line; do not write it).
+- A classified line after a paragraph, with no blank line, interrupts it, and the items
+  are children of that paragraph, like any list beneath it (above).
+- Only at the top of the page. In a list item, a quote, a callout or a footnote an emoji at
+  the start of a line is text.
+- A classified item has no task box: `🔥 [ ] x` is text.
+
+The editor draws the emoji in the column of a bullet and hangs the lines of the item under
+its text; the emoji is never hidden.
 
 ### Block handles
 
@@ -378,7 +409,7 @@ Every command takes `--api N` for the version the caller was written for.
   not only what matches (the editor's page model is tested against it). It prints `headings`
   (each with `level`, `line`, `end_line` of its section, `parent` and `handle`) and `blocks`
   (each with `kind`, `line`, `end_line`, `parent`, `section`, `text`, `task`, `handle` and, for an item,
-  `list` (`bullet` or `ordered`) and its `marker` as written: `-`, `3.`) in
+  `list` (`bullet`, `ordered` or `classified`) and its `marker` as written: `-`, `3.`, `🔥`) in
   document order, with `parent` and `section` as handles (§3). It takes `--bundle`, `--json` and
   `--api` like the edit commands.
 - `tessela index`: what a folder holds, as an OKF `index.md` (§6 of OKF):

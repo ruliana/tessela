@@ -3,8 +3,10 @@
 
 use std::collections::HashMap;
 use std::ops::Range;
+use std::sync::LazyLock;
 
 use pulldown_cmark::{Event, Parser, Tag, TagEnd};
+use regex::Regex;
 use serde::{Deserialize, Serialize};
 
 use crate::refs::{markdown_options, ref_spans};
@@ -44,6 +46,9 @@ pub enum ListKind {
     Bullet,
     /// A number and `.` or `)`: `1.`, `12)`.
     Ordered,
+    /// A line that starts with one emoji and a space: `🔥 text`. The emoji is the marker, and
+    /// the lines that follow it up to the next such line are its text. See [`classified_marker`].
+    Classified,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -205,6 +210,9 @@ struct Parse<'a> {
     /// The last top-level paragraph, with the offset where its text ends. A list that
     /// starts on the very next line belongs to it.
     top_paragraph: Option<(usize, usize)>,
+    /// Whether that paragraph is the last classified item of one: then only an indented list
+    /// belongs to it, as a list that is not indented ends the item.
+    top_is_item: bool,
     /// The paragraph that owns the top-level list being read.
     attach: Option<usize>,
 }
@@ -221,6 +229,7 @@ pub fn parse_body(body: &str, base_line: usize, page_id: &str) -> ParsedBody {
         items: Vec::new(),
         lists: Vec::new(),
         top_paragraph: None,
+        top_is_item: false,
         attach: None,
     };
     p.run();
@@ -266,7 +275,15 @@ impl Parse<'_> {
                     self.lists.pop();
                     if self.items.is_empty() {
                         self.attach = None;
-                        self.top_paragraph = None;
+                        if self.top_is_item {
+                            // Lists that follow one another, indented, are all under the item.
+                            let end = range.start + self.body[range].trim_end().len();
+                            if let Some((_, at)) = self.top_paragraph.as_mut() {
+                                *at = end;
+                            }
+                        } else {
+                            self.top_paragraph = None;
+                        }
                     }
                 }
                 Event::End(TagEnd::Item) => {
@@ -404,6 +421,10 @@ impl Parse<'_> {
     fn content_block(&mut self, range: Range<usize>, kind: BlockKind) {
         match self.items.last().map(|i| (i.block, i.finalized)) {
             None => {
+                self.top_is_item = false;
+                if kind == BlockKind::Paragraph && self.classified_paragraph(&range) {
+                    return;
+                }
                 self.block_under(None, range.clone(), kind);
                 self.top_paragraph = (kind == BlockKind::Paragraph).then(|| {
                     let end = range.start + self.body[range].trim_end().len();
@@ -423,6 +444,47 @@ impl Parse<'_> {
         }
     }
 
+    /// A top-level paragraph with classified lines in it (see [`classified_marker`]): the
+    /// text before the first one stays a paragraph, and each line starts an item that takes
+    /// the lines after it up to the next one. The items are children of that paragraph, like
+    /// a list under it. Returns false when there is no such line.
+    fn classified_paragraph(&mut self, range: &Range<usize>) -> bool {
+        let text = &self.body[range.clone()];
+        let mut starts = Vec::new();
+        let mut at = 0;
+        for line in text.split_inclusive('\n') {
+            // Only a line that starts at the first column: the paragraph's own range leaves
+            // out the indent of its first line, a later line keeps it.
+            let column0 =
+                range.start + at == 0 || self.body.as_bytes()[range.start + at - 1] == b'\n';
+            if column0 && classified_marker(line).is_some() {
+                starts.push(range.start + at);
+            }
+            at += line.len();
+        }
+        let Some(&first) = starts.first() else {
+            return false;
+        };
+        let parent = (first > range.start).then(|| {
+            self.block_under(None, range.start..first, BlockKind::Paragraph);
+            self.out.blocks.len() - 1
+        });
+        for (i, &start) in starts.iter().enumerate() {
+            let end = starts.get(i + 1).copied().unwrap_or(range.end);
+            let marker = classified_marker(&self.body[start..end]).unwrap_or_default();
+            let text = classified_text(&self.body[start..end], marker.len());
+            self.block_under(parent, start..end, BlockKind::Item);
+            let block = self.out.blocks.last_mut().unwrap();
+            block.text = text;
+            block.list = Some(ListKind::Classified);
+            block.marker = Some(marker.to_string());
+        }
+        let end = range.start + self.body[range.clone()].trim_end().len();
+        self.top_paragraph = Some((self.out.blocks.len() - 1, end));
+        self.top_is_item = true;
+        true
+    }
+
     fn block_under(&mut self, parent: Option<usize>, range: Range<usize>, kind: BlockKind) {
         let text = self.body[range.clone()].trim().to_string();
         let refs = self.refs_in(range.clone());
@@ -439,11 +501,25 @@ impl Parse<'_> {
     fn paragraph_above(&self, list_start: usize) -> Option<usize> {
         let (block, end) = self.top_paragraph?;
         let gap = self.body.get(end..list_start)?;
-        (gap.matches('\n').count() == 1 && gap.trim().is_empty()).then_some(block)
+        // The list of an item has to be indented, or it is a list of its own.
+        let indented = !self.top_is_item || self.indented(list_start);
+        (gap.matches('\n').count() == 1 && gap.trim().is_empty() && indented).then_some(block)
+    }
+
+    /// Whether the line that holds `offset` has white space in front of it.
+    fn indented(&self, offset: usize) -> bool {
+        self.body[offset..].starts_with([' ', '\t']) || self.body[..offset].ends_with([' ', '\t'])
     }
 
     fn start_item(&mut self, range: Range<usize>) {
-        let parent = self.items.last().map(|i| i.block).or(self.attach);
+        // An item of a list under a classified item that is not indented is not under it: the
+        // item ended on that line, though the parser reads one list.
+        let flush = self.items.is_empty() && self.top_is_item && !self.indented(range.start);
+        let parent = self
+            .items
+            .last()
+            .map(|i| i.block)
+            .or(self.attach.filter(|_| !flush));
         // The block is filled in once the item's own text (before any nested list) is known.
         let (line, end_line) = (self.line_of(range.start), self.end_line_of(&range));
         self.push_block(
@@ -622,6 +698,40 @@ fn item_text(raw: &str) -> String {
     out.trim().to_string()
 }
 
+/// The emoji a classified line starts with: one emoji (a picture of its own, a flag, or a
+/// text symbol made a picture with U+FE0F, with skin tones and joined sequences), then a
+/// space and text. `©` and `#` and `1` are not emoji here, and neither is `❤` without
+/// U+FE0F. The editor reads the same words with the same set (`syntax.ts`).
+pub fn classified_marker(line: &str) -> Option<&str> {
+    static CLASSIFIED: LazyLock<Regex> = LazyLock::new(|| {
+        let one =
+            r"(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}\x{FE0F})[\x{1F3FB}-\x{1F3FF}]?";
+        let joined = r"\x{200D}(?:\p{Emoji_Presentation}|\p{Extended_Pictographic})\x{FE0F}?[\x{1F3FB}-\x{1F3FF}]?";
+        Regex::new(&format!(
+            r"^((?:[\x{{1F1E6}}-\x{{1F1FF}}]{{2}}|{one}(?:{joined})*))[ ]+\S"
+        ))
+        .unwrap()
+    });
+    // Nearly every line is ASCII at its start, and has no emoji.
+    if line.as_bytes().first().is_none_or(u8::is_ascii) {
+        return None;
+    }
+    CLASSIFIED
+        .captures(line)
+        .map(|c| c.get(1).unwrap().as_str())
+}
+
+/// The text of a classified item: what follows its emoji, without the indent of its later lines.
+fn classified_text(raw: &str, marker_len: usize) -> String {
+    let mut lines = raw.trim_end().lines();
+    let mut out = lines.next().unwrap_or("")[marker_len..].trim().to_string();
+    for line in lines {
+        out.push('\n');
+        out.push_str(line.trim_start());
+    }
+    out
+}
+
 /// The marker an item starts with, as written: `-`, `3.`, `12)`.
 fn list_marker(from_item: &str) -> String {
     let first = from_item.lines().next().unwrap_or("").trim_start();
@@ -733,6 +843,104 @@ mod tests {
             ]
         );
         assert_eq!(parse("text\n").blocks[0].list, None);
+    }
+
+    /// One line a block: `text parent list line-end_line`.
+    fn shape(p: &ParsedBody) -> Vec<String> {
+        p.blocks
+            .iter()
+            .map(|b| {
+                let parent = b.parent.map_or("-".to_string(), |p| p.to_string());
+                let list = b.list.map_or("-".to_string(), |l| format!("{l:?}"));
+                format!("{} {parent} {list} {}-{}", b.text, b.line, b.end_line)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn lines_that_start_with_one_emoji_are_a_classified_list() {
+        let p = parse("🔥 hot #a\n🧊 cold\n  more\n👨‍👩‍👧 family\n🇧🇷 flag\n❤️ heart\n👍🏽 tone\n");
+        let got: Vec<_> = p
+            .blocks
+            .iter()
+            .map(|b| (b.text.as_str(), b.marker.as_deref().unwrap(), b.kind))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("hot #a", "🔥", BlockKind::Item),
+                ("cold\nmore", "🧊", BlockKind::Item),
+                ("family", "👨‍👩‍👧", BlockKind::Item),
+                ("flag", "🇧🇷", BlockKind::Item),
+                ("heart", "❤️", BlockKind::Item),
+                ("tone", "👍🏽", BlockKind::Item),
+            ]
+        );
+        assert!(
+            p.blocks
+                .iter()
+                .all(|b| b.list == Some(ListKind::Classified))
+        );
+        assert_eq!(p.blocks[0].refs, ["a"]);
+        assert!(
+            p.blocks
+                .iter()
+                .all(|b| b.parent.is_none() && b.task.is_none())
+        );
+    }
+
+    #[test]
+    fn what_is_not_one_emoji_and_a_space_is_not_classified() {
+        for text in [
+            "© 2024 text",
+            "❤ text without the picture mark",
+            "🔥text",
+            "🔥",
+            "🔥 ",
+            "🔥🔥 two",
+            "1 text",
+            "  🔥 indented",
+        ] {
+            let p = parse(text);
+            assert!(
+                p.blocks.iter().all(|b| b.list.is_none()),
+                "{text:?}: {:?}",
+                shape(&p)
+            );
+        }
+        // An emoji after a bullet is text of a bullet.
+        let p = parse("- 🔥 bullet\n");
+        assert_eq!(p.blocks[0].list, Some(ListKind::Bullet));
+        assert_eq!(p.blocks[0].text, "🔥 bullet");
+    }
+
+    #[test]
+    fn classified_lines_after_text_are_children_of_that_paragraph() {
+        let p = parse("Intro\n🔥 a\n🧊 b\n\n🔥 c\n");
+        assert_eq!(
+            shape(&p),
+            [
+                "Intro - - 1-3",
+                "a 0 Classified 2-2",
+                "b 0 Classified 3-3",
+                "c - Classified 5-5",
+            ]
+        );
+    }
+
+    #[test]
+    fn an_indented_list_under_a_classified_item_is_its_child_and_a_flush_one_is_not() {
+        let p = parse("🔥 a\n  - b\n  - c\n\n🧊 d\n- e\n");
+        assert_eq!(
+            shape(&p),
+            [
+                "a - Classified 1-3",
+                "b 0 Bullet 2-2",
+                "c 0 Bullet 3-3",
+                "d - Classified 5-5",
+                "e - Bullet 6-6",
+            ]
+        );
     }
 
     #[test]

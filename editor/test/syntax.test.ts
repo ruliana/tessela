@@ -9,7 +9,7 @@ import { TreeFragment } from "@lezer/common";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { calloutKindOf, frontMatterLength, frontmatterEnd, frontMatterYaml, noSetext, tessela } from "../src/shared/syntax";
+import { calloutKindOf, classifiedMarker, frontMatterLength, frontmatterEnd, frontMatterYaml, noSetext, tessela } from "../src/shared/syntax";
 import { runs } from "./support/props";
 
 /** What the editor had before: no Tessela syntax. */
@@ -321,5 +321,46 @@ describe("the whole parser", () => {
       }),
       runs(500),
     );
+  });
+});
+
+describe("classified items", () => {
+  /** Each top-level node as `Name from-to`, and under an item what it holds. */
+  const shape = (text: string) => {
+    const out: string[] = [];
+    for (let c = page.parse(text).topNode.firstChild; c; c = c.nextSibling) {
+      const kids: string[] = [];
+      for (let k = c.firstChild; k; k = k.nextSibling) kids.push(k.name);
+      out.push(`${c.name} ${c.from}-${c.to}${c.name === "ClassifiedItem" ? ` [${kids.join(" ")}]` : ""}`);
+    }
+    return out;
+  };
+
+  it("a line of one emoji and a space is an item with the emoji as its marker, and each line is its own item", () => {
+    expect(shape("🔥 a\n🧊 b")).toEqual(["ClassifiedItem 0-4 [ClassifiedMark Paragraph]", "ClassifiedItem 5-9 [ClassifiedMark Paragraph]"]);
+    expect(texts("🔥 a\n🧊 b", "ClassifiedMark")).toEqual(["🔥", "🧊"]);
+  });
+
+  it("interrupts a paragraph, takes indented and flush lines after it, and ends at a blank line", () => {
+    expect(shape("Intro\n🔥 a\nlazy\n  indented\n\n🧊 c")).toEqual(["Paragraph 0-5", "ClassifiedItem 6-26 [ClassifiedMark Paragraph]", "ClassifiedItem 28-32 [ClassifiedMark Paragraph]"]);
+  });
+
+  it("holds an indented list; a flush one is a list of its own", () => {
+    expect(shape("🔥 a\n  - b\n\n🧊 d\n- e")).toEqual(["ClassifiedItem 0-10 [ClassifiedMark Paragraph BulletList]", "ClassifiedItem 12-16 [ClassifiedMark Paragraph]", "BulletList 17-20"]);
+  });
+
+  it("is only at the top of the page: not in a quote, a list or a footnote, and a lazy line of a nested item is text", () => {
+    expect(top("> 🔥 q")).toEqual(["Blockquote"]);
+    expect(texts("> 🔥 q", "ClassifiedMark")).toEqual([]);
+    expect(texts("- x\n  🔥 y", "ClassifiedMark")).toEqual([]);
+    expect(texts("- x\n🔥 y", "ClassifiedMark")).toEqual([]);
+    expect(texts("[^1]: x\n    🔥 y", "ClassifiedMark")).toEqual([]);
+    expect(texts("  🔥 indented", "ClassifiedMark")).toEqual([]);
+  });
+
+  it("takes one emoji, a picture of its own, and a space and text after it", () => {
+    for (const ok of ["🔥 x", "❤️ x", "⚠️ x", "✅ x", "⭐ x", "🇧🇷 x", "👍🏽 x", "👨‍👩‍👧 x", "🔥   x"]) expect(classifiedMarker(ok), ok).not.toBeNull();
+    for (const no of ["© x", "❤ x", "🔥x", "🔥", "🔥 ", "🔥🔥 x", "1 x", "- x", "x 🔥 y", ""]) expect(classifiedMarker(no), no).toBeNull();
+    expect(classifiedMarker("👨‍👩‍👧 x")).toBe("👨‍👩‍👧");
   });
 });

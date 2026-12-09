@@ -80,6 +80,18 @@ describe("an item line hangs under the first letter after its marker", () => {
     expect(kinds("3. a")).toEqual(["cm-lp-item cm-lp-item-num"]);
   });
 
+  it("a classified item has its emoji in a box of the bullet's width and a gap after it, and its line hangs under the text", () => {
+    const ds = draw("🔥 hot item\nwrapped line\n🧊 cold");
+    expect(withClass(ds, "cm-lp-item").map((d) => [d.from, d.cls])).toEqual([
+      [0, "cm-lp-item cm-lp-item-class"],
+      [("🔥 hot item\nwrapped line\n").length, "cm-lp-item cm-lp-item-class"],
+    ]);
+    expect(withClass(ds, "cm-lp-class").map((d) => `${d.from}-${d.to}`)).toEqual(["0-2", "25-27"]);
+    expect(withClass(ds, "cm-lp-gap").map((d) => `${d.from}-${d.to}`)).toEqual(["2-3", "27-28"]);
+    // The emoji is the text itself: nothing is hidden, wherever the cursor is.
+    expect(draw("🔥 hot", 1).filter((d) => !d.cls && !d.widget)).toEqual([]);
+  });
+
   it("is only for the line a marker is the first thing on: not a paragraph, not an item in a quote", () => {
     expect(withClass(draw("plain words\n\n- item\nlazy continuation"), "cm-lp-item").map((d) => d.from)).toEqual([13]);
     expect(withClass(draw("> - quoted\n> - items"), "cm-lp-item")).toEqual([]);

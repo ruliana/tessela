@@ -251,16 +251,18 @@ h2 { margin: 14px 0 6px; font-size: 11px; font-weight: 500; letter-spacing: 0.09
    gap after it), so the line can say how wide it is: padding that far, and a negative indent that takes the first
    line back. The boxes do not inherit that indent. A figure (a bullet that holds a picture) has none of them in
    its line: it is the padding alone, because a blank in front of a block would be a line of its own. */
-:root { --ind-w: 0.675em; --slot-w: 1em; --box-w: 1.4em; --gap-w: 0.35em; }
+:root { --ind-w: 0.675em; --slot-w: 1em; --box-w: 1.4em; --gap-w: 0.35em; --class-w: 1.4em; }
 .editor .cm-line.cm-lp-item, .editor .cm-line.cm-lp-figure-line { --lead: calc(var(--ind) * var(--ind-w)); --hang: calc(var(--lead) + var(--slot-w) + var(--gap-w)); padding-left: calc(24px + var(--hang)); text-indent: calc(-1 * var(--hang)); }
 .editor .cm-line.cm-lp-item-task { --hang: calc(var(--lead) + var(--slot-w) + var(--gap-w) + var(--box-w) + var(--gap-w)); }
+.editor .cm-line.cm-lp-item-class { --hang: calc(var(--lead) + var(--class-w) + var(--gap-w)); }
 .editor .cm-line.cm-lp-item-num { --hang: calc(var(--lead) + (var(--d) + 1) * 1ch + var(--gap-w)); }
 .editor .cm-line.cm-lp-figure-line { text-indent: 0; }
 /* What stands where a mark was hidden, and the buffers around a widget, are empty inline boxes: in front of a block each would be a line. */
 .cm-lp-figure-line > .cm-widgetBuffer, .cm-lp-figure-line > span[contenteditable="false"]:empty { display: none; }
-.cm-lp-indent, .cm-lp-gap, .cm-lp-num, .cm-lp-bullet, .cm-lp-check, .cm-mk-slot { text-indent: 0; white-space: pre; }
+.cm-lp-indent, .cm-lp-gap, .cm-lp-num, .cm-lp-class, .cm-lp-bullet, .cm-lp-check, .cm-mk-slot { text-indent: 0; white-space: pre; }
 .cm-lp-indent { display: inline-block; width: calc(var(--n) * var(--ind-w)); }
 .cm-lp-gap { display: inline-block; width: var(--gap-w); }
+.cm-lp-class { display: inline-block; width: var(--class-w); }
 .cm-lp-num { display: inline-block; width: calc((var(--d) + 1) * 1ch); font-variant-numeric: tabular-nums; }
 
 /* Marks that turn raw under the cursor (the reveal policy, reveal.ts). A mark is hidden or raw over the same

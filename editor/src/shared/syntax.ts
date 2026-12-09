@@ -15,6 +15,11 @@
 //                    alone on a line. Children: MathMark, MathText, MathMark. Like a code fence, a
 //                    block that is never closed runs to the end of what holds it, and then has just
 //                    the first MathMark: whatever draws it should draw only blocks that closed.
+//   ClassifiedItem   a line that starts with one emoji and a space: `🔥 text`. The emoji is its marker, and
+//                    it takes the lines after it that are indented or continue its paragraph, up to the next
+//                    such line. Only at the top level of the page (not in a list, quote or footnote). Items
+//                    that follow one another are a classified list; there is no node around them, like
+//                    the items of a quote. Children: ClassifiedMark (the emoji), then the blocks inside it.
 //   InlineMath       `$x$` (no space just inside the dollars, and not a price like `$5 and $6`)
 //                    or GitHub's `` $`x`$ ``. Children: two MathMark.
 //
@@ -286,6 +291,57 @@ const Footnotes: MarkdownConfig = {
   ],
 };
 
+// ---- classified lists ----------------------------------------------------------
+
+const ONE_EMOJI = String.raw`(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}\u{FE0F})[\u{1F3FB}-\u{1F3FF}]?`;
+const JOINED_EMOJI = String.raw`\u{200D}(?:\p{Emoji_Presentation}|\p{Extended_Pictographic})\u{FE0F}?[\u{1F3FB}-\u{1F3FF}]?`;
+const CLASSIFIED = new RegExp(String.raw`^((?:[\u{1F1E6}-\u{1F1FF}]{2}|${ONE_EMOJI}(?:${JOINED_EMOJI})*))[ ]+\S`, "u");
+
+/**
+ * The emoji that a line starts with when it is a classified item, or null: one emoji (a picture of its
+ * own, a flag, or a text symbol made a picture with U+FE0F, with a skin tone and joined sequences), then
+ * a space and text. `©`, `1` and `❤` without U+FE0F are not emoji here. `tessela-core` reads the same
+ * set (`classified_marker` in blocks.rs), and the page model is tested against it.
+ */
+export function classifiedMarker(line: string): string | null {
+  // Nearly every line starts with ASCII, which has no emoji.
+  const first = line.charCodeAt(0);
+  return first < 128 || Number.isNaN(first) ? null : (CLASSIFIED.exec(line)?.[1] ?? null);
+}
+
+const Classified: MarkdownConfig = {
+  defineNodes: [
+    {
+      name: "ClassifiedItem",
+      // What continues an item: a line that is indented (a blank line ends it; a flush line that is not
+      // another block's start is the lazy continuation of its paragraph, as in a quote).
+      composite(_cx, line) {
+        return line.next >= 0 && line.indent >= line.baseIndent + 1;
+      },
+    },
+    { name: "ClassifiedMark" },
+  ],
+  parseBlock: [
+    {
+      name: "ClassifiedItem",
+      before: "IndentedCode",
+      parse(cx, line) {
+        if (cx.depth !== 1 || line.indent !== 0) return false;
+        const marker = classifiedMarker(line.text);
+        if (marker === null) return false;
+        const at = cx.lineStart;
+        cx.startComposite("ClassifiedItem", line.pos);
+        cx.addElement(cx.elt("ClassifiedMark", at, at + marker.length));
+        line.moveBase(marker.length + 1);
+        return null;
+      },
+      // An item ends the paragraph above it, as a bullet does: one in the page, or in another classified item (the line is flush,
+      // so it is not in the item, and would be a lazy continuation of its text). A paragraph in a nested list keeps it as text.
+      endLeaf: (cx, line) => line.indent === 0 && (cx.depth === 1 || cx.parentType().name === "ClassifiedItem") && classifiedMarker(line.text) !== null,
+    },
+  ],
+};
+
 // ---- math --------------------------------------------------------------------
 
 const MATH_OPEN = /^\$\$[ \t]*$/;
@@ -375,4 +431,4 @@ const InlineMath: MarkdownConfig = {
 };
 
 /** Everything above, to be passed to `markdown({ extensions })` or `parser.configure` next to GFM. */
-export const tessela: MarkdownConfig[] = [FrontMatter, Callout, Footnotes, MathBlock, InlineMath];
+export const tessela: MarkdownConfig[] = [FrontMatter, Callout, Footnotes, Classified, MathBlock, InlineMath];
