@@ -36,6 +36,16 @@ pub enum BlockKind {
     Html,
 }
 
+/// Which kind of list an item is in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum ListKind {
+    /// `-`, `*` or `+`.
+    Bullet,
+    /// A number and `.` or `)`: `1.`, `12)`.
+    Ordered,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Block {
     /// Page ID plus a hash of the block text; see spec §3, "Block handles".
@@ -59,6 +69,9 @@ pub struct Block {
     pub path_refs: Vec<String>,
     /// Set for a list item that starts with a checkbox. The text does not hold the box.
     pub task: Option<TaskState>,
+    /// For a list item: the kind of list it is in, and the marker as written (`-`, `3.`).
+    pub list: Option<ListKind>,
+    pub marker: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -106,6 +119,9 @@ pub struct BlockRow {
     /// The text of the block itself: an item's does not include its children.
     pub text: String,
     pub task: Option<TaskState>,
+    /// For a list item: the kind of list it is in, and the marker as written (`-`, `3.`).
+    pub list: Option<ListKind>,
+    pub marker: Option<String>,
 }
 
 /// One heading of a page as `tessela blocks` prints it.
@@ -161,6 +177,8 @@ impl Structure {
                     section: b.section.map(heading_handle),
                     text: b.text.clone(),
                     task: b.task,
+                    list: b.list,
+                    marker: b.marker.clone(),
                 })
                 .collect(),
         }
@@ -182,6 +200,8 @@ struct Parse<'a> {
     out: ParsedBody,
     heading_stack: Vec<usize>,
     items: Vec<OpenItem>,
+    /// The kinds of the lists being read, outermost first.
+    lists: Vec<ListKind>,
     /// The last top-level paragraph, with the offset where its text ends. A list that
     /// starts on the very next line belongs to it.
     top_paragraph: Option<(usize, usize)>,
@@ -199,6 +219,7 @@ pub fn parse_body(body: &str, base_line: usize, page_id: &str) -> ParsedBody {
         out: ParsedBody::default(),
         heading_stack: Vec::new(),
         items: Vec::new(),
+        lists: Vec::new(),
         top_paragraph: None,
         attach: None,
     };
@@ -230,15 +251,23 @@ impl Parse<'_> {
                     skip = 1;
                 }
                 Event::Start(Tag::Item) => self.start_item(range),
-                Event::Start(Tag::List(_)) => {
+                Event::Start(Tag::List(first)) => {
+                    self.lists.push(if first.is_some() {
+                        ListKind::Ordered
+                    } else {
+                        ListKind::Bullet
+                    });
                     self.finalize_open_item(range.start);
                     if self.items.is_empty() {
                         self.attach = self.paragraph_above(range.start);
                     }
                 }
-                Event::End(TagEnd::List(_)) if self.items.is_empty() => {
-                    self.attach = None;
-                    self.top_paragraph = None;
+                Event::End(TagEnd::List(_)) => {
+                    self.lists.pop();
+                    if self.items.is_empty() {
+                        self.attach = None;
+                        self.top_paragraph = None;
+                    }
                 }
                 Event::End(TagEnd::Item) => {
                     if let Some(item) = self.items.last()
@@ -425,6 +454,10 @@ impl Parse<'_> {
             end_line,
             Vec::new(),
         );
+        let marker = list_marker(&self.body[range.start..]);
+        let block = self.out.blocks.last_mut().unwrap();
+        block.list = self.lists.last().copied();
+        block.marker = Some(marker);
         self.items.push(OpenItem {
             block: self.out.blocks.len() - 1,
             range,
@@ -481,6 +514,8 @@ impl Parse<'_> {
             refs,
             path_refs,
             task: None,
+            list: None,
+            marker: None,
         });
     }
 
@@ -587,6 +622,14 @@ fn item_text(raw: &str) -> String {
     out.trim().to_string()
 }
 
+/// The marker an item starts with, as written: `-`, `3.`, `12)`.
+fn list_marker(from_item: &str) -> String {
+    let first = from_item.lines().next().unwrap_or("").trim_start();
+    let digits = first.chars().take_while(char::is_ascii_digit).count();
+    let end = if digits > 0 { digits + 1 } else { 1 };
+    first.get(..end).unwrap_or("").to_string()
+}
+
 fn strip_list_marker(line: &str) -> &str {
     // A marker alone on its line is an item with no text.
     let line = line.trim_end();
@@ -668,6 +711,28 @@ mod tests {
         let p = parse("- [ ] todo #t\n1. first\n");
         assert_eq!(p.blocks[0].text, "todo #t");
         assert_eq!(p.blocks[1].text, "first");
+    }
+
+    #[test]
+    fn items_say_which_kind_of_list_they_are_in_and_their_marker() {
+        let p = parse("- a\n  1. b\n  2) c\n* d\n\n12. e\n");
+        let got: Vec<_> = p
+            .blocks
+            .iter()
+            .map(|b| (b.list.unwrap(), b.marker.as_deref().unwrap()))
+            .collect();
+        use ListKind::{Bullet, Ordered};
+        assert_eq!(
+            got,
+            [
+                (Bullet, "-"),
+                (Ordered, "1."),
+                (Ordered, "2)"),
+                (Bullet, "*"),
+                (Ordered, "12.")
+            ]
+        );
+        assert_eq!(parse("text\n").blocks[0].list, None);
     }
 
     #[test]

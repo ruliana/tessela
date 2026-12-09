@@ -377,7 +377,8 @@ Every command takes `--api N` for the version the caller was written for.
 - `tessela blocks PAGE`: the shape of one page, for clients that need the whole structure and
   not only what matches (the editor's page model is tested against it). It prints `headings`
   (each with `level`, `line`, `end_line` of its section, `parent` and `handle`) and `blocks`
-  (each with `kind`, `line`, `end_line`, `parent`, `section`, `text`, `task` and `handle`) in
+  (each with `kind`, `line`, `end_line`, `parent`, `section`, `text`, `task`, `handle` and, for an item,
+  `list` (`bullet` or `ordered`) and its `marker` as written: `-`, `3.`) in
   document order, with `parent` and `section` as handles (§3). It takes `--bundle`, `--json` and
   `--api` like the edit commands.
 - `tessela index`: what a folder holds, as an OKF `index.md` (§6 of OKF):
